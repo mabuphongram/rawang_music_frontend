@@ -105,6 +105,7 @@ class MainScreen extends StatelessWidget {
     engine.onBlockedPlay = () => _showLoginPrompt(context);
 
     final user = authViewModel.currentUser;
+    musicViewModel.updatePresenceIdentity(user);
     final inGrace = user != null && !user.isSubscriptionActive && user.inGracePeriod;
 
     String? miniPlayerCoverImage;

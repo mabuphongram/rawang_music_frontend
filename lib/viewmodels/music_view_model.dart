@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:rawang_melodies/data/remote/api_service.dart';
+import 'package:rawang_melodies/data/remote/auth_service.dart';
 import 'package:rawang_melodies/data/local/database_helper.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/player/audio_player_engine.dart';
@@ -42,6 +44,10 @@ class MusicViewModel extends ChangeNotifier {
   // ── Online presence ────────────────────────────────────────────────
   int onlineCount = 0;
   IO.Socket? _presenceSocket;
+  String? _lastPresenceTrackId;
+  bool? _lastPresencePlaying;
+  String? _presenceUserId;
+  Timer? _presenceDebounce;
 
   List<AlbumEntity> get filteredAlbums {
     final query = searchQuery.trim().toLowerCase();
@@ -79,6 +85,7 @@ class MusicViewModel extends ChangeNotifier {
     initializationDone = _loadData();
     playerEngine.addListener(() {
       notifyListeners();
+      _syncPresenceFromPlayer();
     });
     // Increment play count only when a track finishes playing naturally
     playerEngine.onTrackCompleted = (track) {
@@ -88,7 +95,7 @@ class MusicViewModel extends ChangeNotifier {
   }
 
   void _initPresenceSocket() {
-    final socketUrl = ApiService.baseUrl.replaceAll('/api', '');
+    final socketUrl = ApiService.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
     _presenceSocket = IO.io(socketUrl, <String, dynamic>{
       'transports': ['websocket'],
       'autoConnect': true,
@@ -96,11 +103,21 @@ class MusicViewModel extends ChangeNotifier {
 
     _presenceSocket?.onConnect((_) {
       print('Presence socket connected');
+      _lastPresenceTrackId = null;
+      _lastPresencePlaying = null;
+      _sendPresence(register: true);
     });
 
     _presenceSocket?.on('online_count', (data) {
-      onlineCount = data as int;
+      final count = data is num
+          ? data.toInt()
+          : int.tryParse(data?.toString() ?? '') ?? 0;
+      onlineCount = count;
       notifyListeners();
+    });
+
+    _presenceSocket?.onConnectError((error) {
+      print('Presence socket error: $error');
     });
 
     _presenceSocket?.onDisconnect((_) {
@@ -108,8 +125,83 @@ class MusicViewModel extends ChangeNotifier {
     });
   }
 
+  String get _presencePlatform {
+    if (kIsWeb) return 'web';
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return 'android';
+      case TargetPlatform.iOS:
+        return 'ios';
+      case TargetPlatform.windows:
+        return 'windows';
+      case TargetPlatform.macOS:
+        return 'macos';
+      case TargetPlatform.linux:
+        return 'linux';
+      default:
+        return 'unknown';
+    }
+  }
+
+  /// Called from the main screen whenever the signed-in account changes so
+  /// the admin live list reflects the correct name/role immediately.
+  void updatePresenceIdentity(UserEntity? user) {
+    final id = user?.id;
+    if (id == _presenceUserId) return;
+    _presenceUserId = id;
+    _sendPresence(register: true);
+  }
+
+  void _syncPresenceFromPlayer() {
+    final state = playerEngine.playerState;
+    final trackId = state.currentTrack?.id;
+    final playing = state.isPlaying;
+    if (trackId == _lastPresenceTrackId && playing == _lastPresencePlaying) {
+      return;
+    }
+    _lastPresenceTrackId = trackId;
+    _lastPresencePlaying = playing;
+    _presenceDebounce?.cancel();
+    _presenceDebounce = Timer(
+      const Duration(milliseconds: 900),
+      () => _sendPresence(register: false),
+    );
+  }
+
+  Future<void> _sendPresence({required bool register}) async {
+    final socket = _presenceSocket;
+    if (socket == null || !socket.connected) return;
+
+    final user = await AuthService.getCachedUser();
+    final state = playerEngine.playerState;
+    final track = state.currentTrack;
+
+    final payload = <String, dynamic>{
+      'userId': user?.id,
+      'name': user?.name ?? 'Guest listener',
+      'email': user?.email ?? '',
+      'avatarUrl': user?.avatarUrl ?? '',
+      'role': user == null ? 'guest' : user.role.name,
+      'platform': _presencePlatform,
+      'app': kIsWeb ? 'web' : 'flutter',
+      'appVersion': '1.0',
+      'status': track != null ? 'listening' : 'browsing',
+      'currentTrack': track == null
+          ? null
+          : <String, dynamic>{
+              'id': track.id,
+              'title': track.title,
+              'artistName': track.artistName,
+              'albumName': track.albumName,
+            },
+    };
+
+    socket.emit(register ? 'presence:register' : 'presence:update', payload);
+  }
+
   @override
   void dispose() {
+    _presenceDebounce?.cancel();
     _presenceSocket?.disconnect();
     _presenceSocket?.dispose();
     super.dispose();
