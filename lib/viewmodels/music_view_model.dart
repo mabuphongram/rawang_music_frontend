@@ -9,7 +9,7 @@ import 'package:rawang_melodies/data/local/database_helper.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/player/audio_player_engine.dart';
 
-enum AppTab { home, albums, offline, chat, settings }
+enum AppTab { home, albums, offline, chat }
 
 class MusicViewModel extends ChangeNotifier {
   final DatabaseHelper db = DatabaseHelper.instance;
@@ -57,14 +57,19 @@ class MusicViewModel extends ChangeNotifier {
       if (selectedOwnerName != null && selectedOwnerName!.isNotEmpty) {
         matchesOwner = album.ownerName == selectedOwnerName;
       } else {
-        matchesOwner = selectedOwnerFilter == "ALL" ||
-            (selectedOwnerFilter == "SINGER" && album.ownerType == OwnerType.singer.name) ||
-            (selectedOwnerFilter == "ORGANIZATION" && album.ownerType == OwnerType.organization.name) ||
-            (selectedOwnerFilter == "ANONYMOUS" && album.ownerType == OwnerType.anonymous.name) ||
+        matchesOwner =
+            selectedOwnerFilter == "ALL" ||
+            (selectedOwnerFilter == "SINGER" &&
+                album.ownerType == OwnerType.singer.name) ||
+            (selectedOwnerFilter == "ORGANIZATION" &&
+                album.ownerType == OwnerType.organization.name) ||
+            (selectedOwnerFilter == "ANONYMOUS" &&
+                album.ownerType == OwnerType.anonymous.name) ||
             album.ownerType == selectedOwnerFilter;
       }
 
-      final matchesSearch = query.isEmpty ||
+      final matchesSearch =
+          query.isEmpty ||
           album.title.toLowerCase().contains(query) ||
           album.ownerName.toLowerCase().contains(query);
 
@@ -224,7 +229,9 @@ class MusicViewModel extends ChangeNotifier {
     favoriteTracks = await db.getFavoriteTracks();
     playlists = await db.getAllPlaylists();
     if (selectedPlaylist != null) {
-      selectedPlaylistTracks = await db.getTracksForPlaylist(selectedPlaylist!.id);
+      selectedPlaylistTracks = await db.getTracksForPlaylist(
+        selectedPlaylist!.id,
+      );
     }
     notifyListeners(); // ← UI renders immediately with cached data
 
@@ -234,25 +241,24 @@ class MusicViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await db.syncFromApi();            // fetch → store to SQLite (owners included)
+      await db.syncFromApi(); // fetch → store to SQLite (owners included)
       lastSyncedAt = DateTime.now();
-      
-      albums = await db.getAllAlbums();  // read fresh cache
+
+      albums = await db.getAllAlbums(); // read fresh cache
       tracks = await db.getAllTracks();
-      owners = await db.getAllOwners();  // read fresh owners from cache
-      heroSlides = (await db.getAllHeroSlides())
-          .where((s) => s.isActive)
-          .toList()
-        ..sort((a, b) => a.order.compareTo(b.order));
-      videos = (await db.getAllVideos())
-          .where((v) => v.isPublished)
-          .toList()
+      owners = await db.getAllOwners(); // read fresh owners from cache
+      heroSlides =
+          (await db.getAllHeroSlides()).where((s) => s.isActive).toList()
+            ..sort((a, b) => a.order.compareTo(b.order));
+      videos = (await db.getAllVideos()).where((v) => v.isPublished).toList()
         ..sort((a, b) => a.order.compareTo(b.order));
       downloadedTracks = await db.getDownloadedTracks();
       favoriteTracks = await db.getFavoriteTracks();
       playlists = await db.getAllPlaylists();
       if (selectedPlaylist != null) {
-        selectedPlaylistTracks = await db.getTracksForPlaylist(selectedPlaylist!.id);
+        selectedPlaylistTracks = await db.getTracksForPlaylist(
+          selectedPlaylist!.id,
+        );
       }
       await _loadPopularTracks();
     } catch (e) {
@@ -293,16 +299,24 @@ class MusicViewModel extends ChangeNotifier {
       if (tracks.isNotEmpty) {
         popularTracks = tracks;
         prefs.setString(timeKey, DateTime.now().toIso8601String());
-        prefs.setString(cacheKey, json.encode(tracks.map((t) => t.toMap()).toList()));
+        prefs.setString(
+          cacheKey,
+          json.encode(tracks.map((t) => t.toMap()).toList()),
+        );
       }
     }
-    
+
     // Merge local state (isDownloaded, isFavorite) to popular tracks
-    final Map<String, TrackEntity> existingTrackMap = { for (var t in this.tracks) t.id: t };
+    final Map<String, TrackEntity> existingTrackMap = {
+      for (var t in this.tracks) t.id: t,
+    };
     popularTracks = popularTracks.map((pt) {
       if (existingTrackMap.containsKey(pt.id)) {
         final existing = existingTrackMap[pt.id]!;
-        return pt.copyWith(isDownloaded: existing.isDownloaded, isFavorite: existing.isFavorite);
+        return pt.copyWith(
+          isDownloaded: existing.isDownloaded,
+          isFavorite: existing.isFavorite,
+        );
       }
       return pt;
     }).toList();
@@ -399,7 +413,10 @@ class MusicViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> removeTrackFromPlaylist(String playlistId, String trackId) async {
+  Future<void> removeTrackFromPlaylist(
+    String playlistId,
+    String trackId,
+  ) async {
     await ApiService.removeTrackFromPlaylist(playlistId, trackId);
     await db.deletePlaylistTrack(playlistId, trackId);
     if (selectedPlaylist?.id == playlistId) {

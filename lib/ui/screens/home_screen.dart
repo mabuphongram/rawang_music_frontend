@@ -5,7 +5,7 @@ import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/data/remote/api_service.dart';
 import 'package:rawang_melodies/ui/components/album_card.dart';
-import 'package:rawang_melodies/ui/components/track_list_item.dart';
+import 'package:rawang_melodies/ui/components/songs_section.dart';
 
 class HomeScreen extends StatefulWidget {
   final List<AlbumEntity> albums;
@@ -26,6 +26,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback onOpenAddSongDialog;
   final void Function(String) onFilterByOwner;
   final VoidCallback onSeeAllOwners;
+  final VoidCallback onOpenSearch;
 
   const HomeScreen({
     super.key,
@@ -47,16 +48,14 @@ class HomeScreen extends StatefulWidget {
     required this.onOpenAddSongDialog,
     required this.onFilterByOwner,
     required this.onSeeAllOwners,
+    required this.onOpenSearch,
   });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseController;
-  late final Animation<double> _pulseAnimation;
-
+class _HomeScreenState extends State<HomeScreen> {
   // ── Hero carousel ──────────────────────────────────────────────────
   late final PageController _pageController;
   Timer? _autoplayTimer;
@@ -70,7 +69,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             id: 'fallback',
             eyebrow: 'RAWANG HERITAGE MUSIC',
             title: 'Preserving Our Ancestral Echoes',
-            subtitle: 'Stream, download offline, and discover traditional songs.',
+            subtitle:
+                'Stream, download offline, and discover traditional songs.',
             durationSeconds: 7,
           ),
         ];
@@ -78,13 +78,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
-    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.4).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
     _pageController = PageController();
     _scheduleAutoplay();
   }
@@ -105,7 +98,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     _autoplayTimer?.cancel();
     final slides = _effectiveSlides;
     if (slides.length < 2) return;
-    final seconds = slides[_currentSlide.clamp(0, slides.length - 1)].durationSeconds.clamp(3, 60);
+    final seconds = slides[_currentSlide.clamp(0, slides.length - 1)]
+        .durationSeconds
+        .clamp(3, 60);
     _autoplayTimer = Timer(Duration(seconds: seconds), () {
       if (!mounted || !_pageController.hasClients) return;
       final next = (_currentSlide + 1) % slides.length;
@@ -121,7 +116,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void dispose() {
     _autoplayTimer?.cancel();
     _pageController.dispose();
-    _pulseController.dispose();
     super.dispose();
   }
 
@@ -163,7 +157,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       },
                       itemBuilder: (context, index) {
                         final slide = _effectiveSlides[index];
-                        final imageUrl = ApiService.resolveMediaUrl(slide.imageUrl);
+                        final imageUrl = ApiService.resolveMediaUrl(
+                          slide.imageUrl,
+                        );
                         return Stack(
                           fit: StackFit.expand,
                           children: [
@@ -178,10 +174,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                     placeholder: (context, url) => Container(
                                       color: theme.colorScheme.surface,
                                     ),
-                                    errorWidget: (context, url, error) => Image.asset(
-                                      'assets/images/img_rawang_hero_1785383680261.jpg',
-                                      fit: BoxFit.cover,
-                                    ),
+                                    errorWidget: (context, url, error) =>
+                                        Image.asset(
+                                          'assets/images/img_rawang_hero_1785383680261.jpg',
+                                          fit: BoxFit.cover,
+                                        ),
                                   ),
                             Container(
                               decoration: BoxDecoration(
@@ -190,7 +187,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                   end: Alignment.bottomCenter,
                                   colors: [
                                     Colors.transparent,
-                                    theme.colorScheme.surface.withValues(alpha: 0.9),
+                                    theme.colorScheme.surface.withValues(
+                                      alpha: 0.9,
+                                    ),
                                   ],
                                 ),
                               ),
@@ -218,14 +217,21 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                       animatedTexts: [
                                         ColorizeAnimatedText(
                                           slide.title,
-                                          speed: const Duration(milliseconds: 500),
+                                          speed: const Duration(
+                                            milliseconds: 500,
+                                          ),
                                           textStyle: const TextStyle(
                                             fontSize: 20,
                                             fontWeight: FontWeight.bold,
                                           ),
                                           colors: [
                                             theme.colorScheme.onSurface,
-                                            const Color.fromARGB(204, 51, 170, 3),
+                                            const Color.fromARGB(
+                                              204,
+                                              51,
+                                              170,
+                                              3,
+                                            ),
                                             Colors.tealAccent,
                                           ],
                                         ),
@@ -241,10 +247,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                         animatedTexts: [
                                           TyperAnimatedText(
                                             slide.subtitle,
-                                            speed: const Duration(milliseconds: 90),
+                                            speed: const Duration(
+                                              milliseconds: 90,
+                                            ),
                                             textStyle: TextStyle(
                                               fontSize: 12,
-                                              color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                                              color: theme.colorScheme.onSurface
+                                                  .withValues(alpha: 0.8),
                                             ),
                                           ),
                                         ],
@@ -263,7 +272,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                         right: 12,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
-                          children: List.generate(_effectiveSlides.length, (index) {
+                          children: List.generate(_effectiveSlides.length, (
+                            index,
+                          ) {
                             final isActive = index == _currentSlide;
                             return GestureDetector(
                               onTap: () {
@@ -275,7 +286,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               },
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 300),
-                                margin: const EdgeInsets.symmetric(horizontal: 3),
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
                                 width: isActive ? 20 : 6,
                                 height: 6,
                                 decoration: BoxDecoration(
@@ -295,7 +308,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
           ),
 
-          SizedBox(height: 15,),
+          SizedBox(height: 15),
 
           // Browse by Owner – avatar row
           Padding(
@@ -330,12 +343,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           SizedBox(
             height: 120,
             child: widget.owners.isEmpty
-                ? const Center(child: Text('Loading owners...', style: TextStyle(fontSize: 12)))
+                ? const Center(
+                    child: Text(
+                      'Loading owners...',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  )
                 : ListView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
-                      vertical:8
+                      vertical: 8,
                     ),
                     clipBehavior: Clip.none,
                     children: _buildOwnerAvatars(context),
@@ -343,7 +361,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
 
           const SizedBox(height: 10),
-
 
           // MTV Videos row (YouTube embeds, above Featured Albums)
           if (widget.videos.isNotEmpty) ...[
@@ -385,8 +402,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                         height: 135,
                                         color: Colors.grey.shade800,
                                         child: const Center(
-                                          child: Icon(Icons.play_circle_outline,
-                                              size: 40, color: Colors.white54),
+                                          child: Icon(
+                                            Icons.play_circle_outline,
+                                            size: 40,
+                                            color: Colors.white54,
+                                          ),
                                         ),
                                       )
                                     : CachedNetworkImage(
@@ -394,23 +414,29 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                         width: 240,
                                         height: 135,
                                         fit: BoxFit.cover,
-                                        placeholder: (context, url) => Container(
-                                          width: 240,
-                                          height: 135,
-                                          color: Colors.grey.shade800,
-                                          child: const Center(
-                                              child: CircularProgressIndicator()),
-                                        ),
+                                        placeholder: (context, url) =>
+                                            Container(
+                                              width: 240,
+                                              height: 135,
+                                              color: Colors.grey.shade800,
+                                              child: const Center(
+                                                child:
+                                                    CircularProgressIndicator(),
+                                              ),
+                                            ),
                                         errorWidget: (context, url, error) =>
                                             Container(
-                                          width: 240,
-                                          height: 135,
-                                          color: Colors.grey.shade800,
-                                          child: const Center(
-                                            child: Icon(Icons.play_circle_outline,
-                                                size: 40, color: Colors.white54),
-                                          ),
-                                        ),
+                                              width: 240,
+                                              height: 135,
+                                              color: Colors.grey.shade800,
+                                              child: const Center(
+                                                child: Icon(
+                                                  Icons.play_circle_outline,
+                                                  size: 40,
+                                                  color: Colors.white54,
+                                                ),
+                                              ),
+                                            ),
                                       ),
                               ),
                               Positioned.fill(
@@ -418,11 +444,16 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                   child: Container(
                                     padding: const EdgeInsets.all(6),
                                     decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.45),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.45,
+                                      ),
                                       shape: BoxShape.circle,
                                     ),
-                                    child: const Icon(Icons.play_arrow,
-                                        color: Colors.white, size: 28),
+                                    child: const Icon(
+                                      Icons.play_arrow,
+                                      color: Colors.white,
+                                      size: 28,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -432,9 +463,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                   bottom: 8,
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 2),
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
                                     decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.75),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.75,
+                                      ),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
@@ -487,9 +522,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 ElevatedButton.icon(
                   onPressed: widget.onOpenAddSongDialog,
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text("Contribute Song", style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    "Contribute Song",
+                    style: TextStyle(fontSize: 12),
+                  ),
                   style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -508,7 +549,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               separatorBuilder: (_, index) => const SizedBox(width: 12),
               itemBuilder: (context, index) {
                 final album = widget.albums[index];
-                final count = widget.tracks.where((t) => t.albumIds.contains(album.id)).length;
+                final count = widget.tracks
+                    .where((t) => t.albumIds.contains(album.id))
+                    .length;
                 return AlbumCard(
                   width: 160,
                   album: album,
@@ -518,116 +561,23 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               },
             ),
           ),
-          
+
           const SizedBox(height: 24),
 
-          // Featured Rawang Traditional Songs
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  "Popular Songs",
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        "Online",
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.6)
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-
-                      ScaleTransition(
-                        scale: _pulseAnimation,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.green,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        "${widget.onlineCount}",
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          // Songs with New / Popular / genre filters
+          SongsSection(
+            tracks: widget.tracks,
+            popularTracks: widget.popularTracks,
+            albums: widget.albums,
+            owners: widget.owners,
+            currentPlayingTrackId: widget.currentPlayingTrackId,
+            onlineCount: widget.onlineCount,
+            onPlayTrack: widget.onPlayTrack,
+            onToggleDownload: widget.onToggleDownload,
+            onToggleFavorite: widget.onToggleFavorite,
+            onShare: widget.onShare,
+            onBrowseAll: widget.onOpenSearch,
           ),
-          const SizedBox(height: 10),
-          
-          widget.popularTracks.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(16.0),
-                    child: CircularProgressIndicator(),
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  physics: const NeverScrollableScrollPhysics(),
-                  shrinkWrap: true,
-                  itemCount: widget.popularTracks.length,
-                  separatorBuilder: (_, index) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final track = widget.popularTracks[index];
-                    String? coverImage;
-                    // Singer tracks -> singer's photo (owner avatar).
-                    if (track.ownerType == OwnerType.singer.name) {
-                      final artistKey = track.artistName.trim().toLowerCase();
-                      for (final owner in widget.owners) {
-                        if (owner.ownerType == OwnerType.singer.name &&
-                            owner.avatarUrl.isNotEmpty &&
-                            owner.name.trim().toLowerCase() == artistKey) {
-                          coverImage = owner.avatarUrl;
-                          break;
-                        }
-                      }
-                    }
-                    // Organizations / others (or singer fallback) -> album image.
-                    if (coverImage == null) {
-                      for (final album in widget.albums) {
-                        if (album.id == track.albumId || track.albumIds.contains(album.id)) {
-                          coverImage = album.coverImage;
-                          break;
-                        }
-                      }
-                    }
-                    return TrackListItem(
-                      track: track,
-                      albumCoverImage: coverImage,
-                      showPlayOverlay: false,
-                      isPlayingCurrentTrack: track.id == widget.currentPlayingTrackId,
-                      onTrackClick: () => widget.onPlayTrack(track, widget.popularTracks),
-                      onToggleDownload: () => widget.onToggleDownload(track),
-                      onToggleFavorite: () => widget.onToggleFavorite(track),
-                      onAddToPlaylist: () => widget.onAddToPlaylist(track),
-                      onShare: () => widget.onShare(track),
-                    );
-                  },
-                ),
         ],
       ),
     );
@@ -669,7 +619,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                             height: 60,
                             fit: BoxFit.cover,
                             memCacheWidth: 120,
-                            placeholder: (context, url) => _buildLoadingCircle(theme),
+                            placeholder: (context, url) =>
+                                _buildLoadingCircle(theme),
                             errorWidget: (context, url, error) =>
                                 _buildInitials(theme, owner.name, isSinger),
                             fadeInDuration: const Duration(milliseconds: 200),

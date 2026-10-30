@@ -1,38 +1,17 @@
-enum OwnerType {
-  singer,
-  organization,
-  anonymous
-}
+enum OwnerType { singer, organization, anonymous }
 
-enum UserRole {
-  user,
-  artist,
-  admin
-}
+enum UserRole { user, artist, admin }
 
-enum SubscriptionPlan {
-  free,
-  oneMonth,
-  threeMonths,
-  oneYear
-}
+enum SubscriptionPlan { free, oneMonth, threeMonths, oneYear }
 
-enum SubscriptionStatus {
-  active,
-  expired,
-  pending
-}
+enum SubscriptionStatus { active, expired, pending }
 
 class SocialLinks {
   final String youtube;
   final String facebook;
   final String tiktok;
 
-  const SocialLinks({
-    this.youtube = '',
-    this.facebook = '',
-    this.tiktok = '',
-  });
+  const SocialLinks({this.youtube = '', this.facebook = '', this.tiktok = ''});
 
   factory SocialLinks.fromMap(Map<String, dynamic>? map) {
     if (map == null) return const SocialLinks();
@@ -44,18 +23,20 @@ class SocialLinks {
   }
 
   Map<String, dynamic> toMap() => {
-        'youtube': youtube,
-        'facebook': facebook,
-        'tiktok': tiktok,
-      };
+    'youtube': youtube,
+    'facebook': facebook,
+    'tiktok': tiktok,
+  };
 
-  bool get hasAny => youtube.isNotEmpty || facebook.isNotEmpty || tiktok.isNotEmpty;
+  bool get hasAny =>
+      youtube.isNotEmpty || facebook.isNotEmpty || tiktok.isNotEmpty;
 }
 
 class OwnerEntity {
   final String id;
   final String name;
-  final String avatarUrl; // relative path stored in MongoDB, resolved at runtime
+  final String
+  avatarUrl; // relative path stored in MongoDB, resolved at runtime
   final String description;
   final String ownerType; // 'singer' or 'organization'
   final String phone;
@@ -75,11 +56,16 @@ class OwnerEntity {
     this.trackCount = 0,
   });
 
-  factory OwnerEntity.fromMap(Map<String, dynamic> map, {required String ownerType}) {
+  factory OwnerEntity.fromMap(
+    Map<String, dynamic> map, {
+    required String ownerType,
+  }) {
     // Backend may return socialLinks as nested object or flat fields; handle both.
     SocialLinks links;
     if (map['socialLinks'] is Map) {
-      links = SocialLinks.fromMap((map['socialLinks'] as Map).cast<String, dynamic>());
+      links = SocialLinks.fromMap(
+        (map['socialLinks'] as Map).cast<String, dynamic>(),
+      );
     } else {
       links = SocialLinks(
         youtube: (map['youtube'] ?? '').toString(),
@@ -105,18 +91,18 @@ class OwnerEntity {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'name': name,
-        'avatarUrl': avatarUrl,
-        'description': description,
-        'ownerType': ownerType,
-        'phone': phone,
-        'youtube': socialLinks.youtube,
-        'facebook': socialLinks.facebook,
-        'tiktok': socialLinks.tiktok,
-        'albumCount': albumCount,
-        'trackCount': trackCount,
-      };
+    'id': id,
+    'name': name,
+    'avatarUrl': avatarUrl,
+    'description': description,
+    'ownerType': ownerType,
+    'phone': phone,
+    'youtube': socialLinks.youtube,
+    'facebook': socialLinks.facebook,
+    'tiktok': socialLinks.tiktok,
+    'albumCount': albumCount,
+    'trackCount': trackCount,
+  };
 }
 
 class AlbumEntity {
@@ -186,6 +172,7 @@ class TrackEntity {
   final int playCount;
   final bool hasKaraoke;
   final String? karaokeAudioUrl;
+  final String createdAt;
 
   TrackEntity({
     required this.id,
@@ -206,6 +193,7 @@ class TrackEntity {
     this.playCount = 0,
     this.hasKaraoke = false,
     this.karaokeAudioUrl,
+    this.createdAt = '',
   }) : albumIds = albumIds ?? [albumId];
 
   TrackEntity copyWith({
@@ -227,6 +215,7 @@ class TrackEntity {
     int? playCount,
     bool? hasKaraoke,
     String? karaokeAudioUrl,
+    String? createdAt,
   }) {
     return TrackEntity(
       id: id ?? this.id,
@@ -247,6 +236,7 @@ class TrackEntity {
       playCount: playCount ?? this.playCount,
       hasKaraoke: hasKaraoke ?? this.hasKaraoke,
       karaokeAudioUrl: karaokeAudioUrl ?? this.karaokeAudioUrl,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 
@@ -261,7 +251,8 @@ class TrackEntity {
     }
 
     final rawKaraokeUrl = map['karaokeAudioUrl'];
-    final karaokeUrl = rawKaraokeUrl == null || rawKaraokeUrl.toString() == 'null'
+    final karaokeUrl =
+        rawKaraokeUrl == null || rawKaraokeUrl.toString() == 'null'
         ? null
         : rawKaraokeUrl.toString();
 
@@ -272,7 +263,11 @@ class TrackEntity {
     if (rawAlbumIds is List) {
       parsedAlbumIds = rawAlbumIds.map((e) => e.toString()).toList();
     } else if (rawAlbumIds is String && rawAlbumIds.isNotEmpty) {
-      parsedAlbumIds = rawAlbumIds.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      parsedAlbumIds = rawAlbumIds
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
     }
     final primaryAlbumId = (map['albumId'] ?? '').toString();
     if (parsedAlbumIds.isEmpty && primaryAlbumId.isNotEmpty) {
@@ -281,7 +276,9 @@ class TrackEntity {
 
     return TrackEntity(
       id: (map['id'] ?? map['_id'] ?? '').toString(),
-      albumId: parsedAlbumIds.isNotEmpty ? parsedAlbumIds.first : primaryAlbumId,
+      albumId: parsedAlbumIds.isNotEmpty
+          ? parsedAlbumIds.first
+          : primaryAlbumId,
       albumIds: parsedAlbumIds,
       title: (map['title'] ?? '').toString(),
       rawangTitle: (map['rawangTitle'] ?? '').toString(),
@@ -296,10 +293,27 @@ class TrackEntity {
       isDownloaded: asBool(map['isDownloaded']),
       isFavorite: asBool(map['isFavorite']),
       playCount: asInt(map['playCount']),
-      hasKaraoke: asBool(map['hasKaraoke']) || (karaokeUrl != null && karaokeUrl.trim().isNotEmpty),
+      hasKaraoke:
+          asBool(map['hasKaraoke']) ||
+          (karaokeUrl != null && karaokeUrl.trim().isNotEmpty),
       karaokeAudioUrl: karaokeUrl,
+      createdAt: (map['createdAt'] ?? '').toString(),
     );
   }
+
+  DateTime? get createdDate {
+    final parsed = DateTime.tryParse(createdAt);
+    if (parsed != null) return parsed;
+    if (id.length >= 8) {
+      final seconds = int.tryParse(id.substring(0, 8), radix: 16);
+      if (seconds != null && seconds > 1000000000) {
+        return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+      }
+    }
+    return null;
+  }
+
+  int get createdAtMillis => createdDate?.millisecondsSinceEpoch ?? 0;
 
   Map<String, dynamic> toMap() {
     return {
@@ -338,7 +352,8 @@ class PlaylistEntity {
     required this.description,
     int? createdTimestamp,
     this.iconName = "favorite",
-  }) : createdTimestamp = createdTimestamp ?? DateTime.now().millisecondsSinceEpoch;
+  }) : createdTimestamp =
+           createdTimestamp ?? DateTime.now().millisecondsSinceEpoch;
 
   factory PlaylistEntity.fromMap(Map<String, dynamic> map) {
     return PlaylistEntity(
@@ -365,10 +380,7 @@ class PlaylistTrackCrossRef {
   final String playlistId;
   final String trackId;
 
-  PlaylistTrackCrossRef({
-    required this.playlistId,
-    required this.trackId,
-  });
+  PlaylistTrackCrossRef({required this.playlistId, required this.trackId});
 
   factory PlaylistTrackCrossRef.fromMap(Map<String, dynamic> map) {
     return PlaylistTrackCrossRef(
@@ -378,10 +390,7 @@ class PlaylistTrackCrossRef {
   }
 
   Map<String, dynamic> toMap() {
-    return {
-      'playlistId': playlistId,
-      'trackId': trackId,
-    };
+    return {'playlistId': playlistId, 'trackId': trackId};
   }
 }
 
@@ -443,7 +452,9 @@ class HeroSlideEntity {
   }
 }
 
-class ChatMessageEntity {  final String id;  final String senderName;
+class ChatMessageEntity {
+  final String id;
+  final String senderName;
   final String message;
   final int timestamp;
   final bool isUser;
@@ -512,8 +523,10 @@ class UserEntity {
     this.isVerified = false,
     int? createdTimestamp,
     int? updatedTimestamp,
-  })  : createdTimestamp = createdTimestamp ?? DateTime.now().millisecondsSinceEpoch,
-        updatedTimestamp = updatedTimestamp ?? DateTime.now().millisecondsSinceEpoch;
+  }) : createdTimestamp =
+           createdTimestamp ?? DateTime.now().millisecondsSinceEpoch,
+       updatedTimestamp =
+           updatedTimestamp ?? DateTime.now().millisecondsSinceEpoch;
 
   bool get isSubscriptionActive =>
       subscriptionStatus == SubscriptionStatus.active &&
@@ -531,7 +544,8 @@ class UserEntity {
   static const graceDays = 7;
   bool get inGracePeriod {
     if (isSubscriptionActive) return false;
-    if (DateTime.now().millisecondsSinceEpoch < subscriptionExpiresAt) return false;
+    if (DateTime.now().millisecondsSinceEpoch < subscriptionExpiresAt)
+      return false;
     return daysOverdue <= graceDays;
   }
 
@@ -594,15 +608,24 @@ class UserEntity {
       subscriptionPlan: parsePlan(map['subscriptionPlan']?.toString()),
       subscriptionStatus: parseStatus(map['subscriptionStatus']?.toString()),
       subscriptionExpiresAt: parseTimestamp(map['subscriptionExpiresAt']),
-      subscriptionStartedAt: parseTimestamp(map['subscriptionStartedAt'] ?? map['createdAt']),
-      lastPaymentAt: map['lastPaymentAt'] != null ? parseTimestamp(map['lastPaymentAt']) : null,
+      subscriptionStartedAt: parseTimestamp(
+        map['subscriptionStartedAt'] ?? map['createdAt'],
+      ),
+      lastPaymentAt: map['lastPaymentAt'] != null
+          ? parseTimestamp(map['lastPaymentAt'])
+          : null,
       lastPaymentAmount: map['lastPaymentAmount'] != null
           ? double.tryParse(map['lastPaymentAmount'].toString())
           : null,
-      mustChangePassword: map['mustChangePassword'] == 1 || map['mustChangePassword'] == true,
+      mustChangePassword:
+          map['mustChangePassword'] == 1 || map['mustChangePassword'] == true,
       isVerified: map['isVerified'] == 1 || map['isVerified'] == true,
-      createdTimestamp: parseTimestamp(map['createdAt'] ?? map['createdTimestamp']),
-      updatedTimestamp: parseTimestamp(map['updatedAt'] ?? map['updatedTimestamp']),
+      createdTimestamp: parseTimestamp(
+        map['createdAt'] ?? map['createdTimestamp'],
+      ),
+      updatedTimestamp: parseTimestamp(
+        map['updatedAt'] ?? map['updatedTimestamp'],
+      ),
     );
   }
 
@@ -662,8 +685,10 @@ class UserEntity {
       role: role ?? this.role,
       subscriptionPlan: subscriptionPlan ?? this.subscriptionPlan,
       subscriptionStatus: subscriptionStatus ?? this.subscriptionStatus,
-      subscriptionExpiresAt: subscriptionExpiresAt ?? this.subscriptionExpiresAt,
-      subscriptionStartedAt: subscriptionStartedAt ?? this.subscriptionStartedAt,
+      subscriptionExpiresAt:
+          subscriptionExpiresAt ?? this.subscriptionExpiresAt,
+      subscriptionStartedAt:
+          subscriptionStartedAt ?? this.subscriptionStartedAt,
       lastPaymentAt: lastPaymentAt,
       lastPaymentAmount: lastPaymentAmount,
       mustChangePassword: mustChangePassword ?? this.mustChangePassword,
@@ -725,7 +750,9 @@ class VideoEntity {
       youtubeVideoId: (map['youtubeVideoId'] ?? '').toString(),
       durationSeconds: asInt(map['durationSeconds'], 0),
       order: asInt(map['order'], 0),
-      isPublished: map.containsKey('isPublished') ? asBool(map['isPublished']) : true,
+      isPublished: map.containsKey('isPublished')
+          ? asBool(map['isPublished'])
+          : true,
     );
   }
 
