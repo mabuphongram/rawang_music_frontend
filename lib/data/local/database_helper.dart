@@ -6,7 +6,7 @@ import 'package:rawang_melodies/data/remote/api_service.dart';
 
 class DatabaseHelper {
   static const _databaseName = "rawang_database.db";
-  static const _databaseVersion = 10;
+  static const _databaseVersion = 11;
 
   DatabaseHelper._privateConstructor();
   static final DatabaseHelper instance = DatabaseHelper._privateConstructor();
@@ -18,7 +18,6 @@ class DatabaseHelper {
     _database = await _initDatabase();
     return _database!;
   }
-  
 
   _initDatabase() async {
     final documentsDirectory = await getApplicationDocumentsDirectory();
@@ -68,19 +67,29 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE owners ADD COLUMN phone TEXT DEFAULT ""');
       }
       if (!existing.contains('youtube')) {
-        await db.execute('ALTER TABLE owners ADD COLUMN youtube TEXT DEFAULT ""');
+        await db.execute(
+          'ALTER TABLE owners ADD COLUMN youtube TEXT DEFAULT ""',
+        );
       }
       if (!existing.contains('facebook')) {
-        await db.execute('ALTER TABLE owners ADD COLUMN facebook TEXT DEFAULT ""');
+        await db.execute(
+          'ALTER TABLE owners ADD COLUMN facebook TEXT DEFAULT ""',
+        );
       }
       if (!existing.contains('tiktok')) {
-        await db.execute('ALTER TABLE owners ADD COLUMN tiktok TEXT DEFAULT ""');
+        await db.execute(
+          'ALTER TABLE owners ADD COLUMN tiktok TEXT DEFAULT ""',
+        );
       }
       if (!existing.contains('albumCount')) {
-        await db.execute('ALTER TABLE owners ADD COLUMN albumCount INTEGER DEFAULT 0');
+        await db.execute(
+          'ALTER TABLE owners ADD COLUMN albumCount INTEGER DEFAULT 0',
+        );
       }
       if (!existing.contains('trackCount')) {
-        await db.execute('ALTER TABLE owners ADD COLUMN trackCount INTEGER DEFAULT 0');
+        await db.execute(
+          'ALTER TABLE owners ADD COLUMN trackCount INTEGER DEFAULT 0',
+        );
       }
     }
 
@@ -146,7 +155,9 @@ class DatabaseHelper {
       final cols = await db.rawQuery("PRAGMA table_info(tracks)");
       final existing = cols.map((c) => c['name'] as String).toSet();
       if (!existing.contains('composerName')) {
-        await db.execute('ALTER TABLE tracks ADD COLUMN composerName TEXT DEFAULT ""');
+        await db.execute(
+          'ALTER TABLE tracks ADD COLUMN composerName TEXT DEFAULT ""',
+        );
       }
     }
 
@@ -163,6 +174,17 @@ class DatabaseHelper {
           isPublished INTEGER DEFAULT 1
         )
       ''');
+    }
+
+    if (oldVersion < 11) {
+      // v10 -> v11: add category for the Videos tab filters
+      final cols = await db.rawQuery("PRAGMA table_info(videos)");
+      final existing = cols.map((c) => c['name'] as String).toSet();
+      if (!existing.contains('category')) {
+        await db.execute(
+          "ALTER TABLE videos ADD COLUMN category TEXT DEFAULT 'Other'",
+        );
+      }
     }
   }
 
@@ -295,6 +317,7 @@ class DatabaseHelper {
         id TEXT PRIMARY KEY,
         title TEXT,
         description TEXT DEFAULT "",
+        category TEXT DEFAULT 'Other',
         youtubeVideoId TEXT,
         durationSeconds INTEGER DEFAULT 0,
         videoOrder INTEGER DEFAULT 0,
@@ -333,7 +356,9 @@ class DatabaseHelper {
     final apiHeroSlides = results[5] as List<HeroSlideEntity>;
     final apiVideos = results[6] as List<VideoEntity>;
 
-    final apiPlaylists = apiPlaylistsRaw.map((j) => PlaylistEntity.fromMap(j)).toList();
+    final apiPlaylists = apiPlaylistsRaw
+        .map((j) => PlaylistEntity.fromMap(j))
+        .toList();
 
     final db = await database;
 
@@ -341,7 +366,11 @@ class DatabaseHelper {
       Batch batch = txn.batch();
 
       for (var album in apiAlbums) {
-        batch.insert('albums', album.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+        batch.insert(
+          'albums',
+          album.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
       for (var owner in apiOwners) {
         batch.insert('owners', {
@@ -359,10 +388,18 @@ class DatabaseHelper {
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       for (var playlist in apiPlaylists) {
-        batch.insert('playlists', playlist.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+        batch.insert(
+          'playlists',
+          playlist.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
       for (var msg in apiMessages) {
-        batch.insert('chat_messages', msg.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+        batch.insert(
+          'chat_messages',
+          msg.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
       for (var slide in apiHeroSlides) {
         final m = slide.toMap();
@@ -383,6 +420,7 @@ class DatabaseHelper {
           'id': m['id'],
           'title': m['title'],
           'description': m['description'],
+          'category': m['category'],
           'youtubeVideoId': m['youtubeVideoId'],
           'durationSeconds': m['durationSeconds'],
           'videoOrder': m['order'],
@@ -392,8 +430,12 @@ class DatabaseHelper {
 
       // Merge tracks carefully to preserve user's downloaded/favorite/playCount state
       final existingMaps = await txn.query('tracks');
-      final existingTracks = existingMaps.map((e) => TrackEntity.fromMap(e)).toList();
-      final Map<String, TrackEntity> existingTrackMap = { for (var t in existingTracks) t.id: t };
+      final existingTracks = existingMaps
+          .map((e) => TrackEntity.fromMap(e))
+          .toList();
+      final Map<String, TrackEntity> existingTrackMap = {
+        for (var t in existingTracks) t.id: t,
+      };
 
       for (var track in apiTracks) {
         var newTrack = track;
@@ -405,13 +447,24 @@ class DatabaseHelper {
             playCount: existing.playCount,
           );
         }
-        final row = Map<String, dynamic>.from(newTrack.toMap())..remove('albumIds');
-        batch.insert('tracks', row, conflictAlgorithm: ConflictAlgorithm.replace);
+        final row = Map<String, dynamic>.from(newTrack.toMap())
+          ..remove('albumIds');
+        batch.insert(
+          'tracks',
+          row,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
         // Refresh many-to-many album memberships for this track
-        await txn.delete('track_albums', where: 'trackId = ?', whereArgs: [newTrack.id]);
+        await txn.delete(
+          'track_albums',
+          where: 'trackId = ?',
+          whereArgs: [newTrack.id],
+        );
         for (final aid in newTrack.albumIds) {
-          batch.insert('track_albums', {'trackId': newTrack.id, 'albumId': aid},
-              conflictAlgorithm: ConflictAlgorithm.replace);
+          batch.insert('track_albums', {
+            'trackId': newTrack.id,
+            'albumId': aid,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       }
 
@@ -437,7 +490,10 @@ class DatabaseHelper {
 
   // DAO equivalents
   /// Attach many-to-many album memberships to tracks in a single query.
-  Future<List<TrackEntity>> _withAlbumIds(Database db, List<TrackEntity> tracks) async {
+  Future<List<TrackEntity>> _withAlbumIds(
+    Database db,
+    List<TrackEntity> tracks,
+  ) async {
     if (tracks.isEmpty) return tracks;
     final rows = await db.query('track_albums');
     final Map<String, List<String>> byTrack = {};
@@ -456,19 +512,28 @@ class DatabaseHelper {
 
   Map<String, dynamic> _trackRow(TrackEntity track) {
     final row = Map<String, dynamic>.from(track.toMap());
-    row.remove('albumIds'); // junction table carries the list; SQLite has no arrays
+    row.remove(
+      'albumIds',
+    ); // junction table carries the list; SQLite has no arrays
     return row;
   }
 
-  Future<void> _writeTrackAlbums(Database db, String trackId, List<String> albumIds) async {
+  Future<void> _writeTrackAlbums(
+    Database db,
+    String trackId,
+    List<String> albumIds,
+  ) async {
     await db.delete('track_albums', where: 'trackId = ?', whereArgs: [trackId]);
     final batch = db.batch();
     for (final aid in albumIds) {
-      batch.insert('track_albums', {'trackId': trackId, 'albumId': aid},
-          conflictAlgorithm: ConflictAlgorithm.replace);
+      batch.insert('track_albums', {
+        'trackId': trackId,
+        'albumId': aid,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);
   }
+
   Future<List<AlbumEntity>> getAllAlbums() async {
     final db = await database;
     final maps = await db.query('albums');
@@ -497,13 +562,16 @@ class DatabaseHelper {
     }).toList();
   }
 
-  Future<List<OwnerEntity>> getAllOwners() async {    final db = await database;
+  Future<List<OwnerEntity>> getAllOwners() async {
+    final db = await database;
     final maps = await db.query('owners');
     return maps.map((e) {
       // Merge flat social columns into nested map for fromMap
       final m = Map<String, dynamic>.from(e);
       // Ensure socialLinks object exists for fromMap fallback
-      if (m['youtube'] != null || m['facebook'] != null || m['tiktok'] != null) {
+      if (m['youtube'] != null ||
+          m['facebook'] != null ||
+          m['tiktok'] != null) {
         m['socialLinks'] = {
           'youtube': m['youtube'] ?? '',
           'facebook': m['facebook'] ?? '',
@@ -522,11 +590,14 @@ class DatabaseHelper {
 
   Future<List<TrackEntity>> getTracksByAlbum(String albumId) async {
     final db = await database;
-    final maps = await db.rawQuery('''
+    final maps = await db.rawQuery(
+      '''
       SELECT t.* FROM tracks t
       INNER JOIN track_albums ta ON t.id = ta.trackId
       WHERE ta.albumId = ?
-    ''', [albumId]);
+    ''',
+      [albumId],
+    );
     return _withAlbumIds(db, maps.map((e) => TrackEntity.fromMap(e)).toList());
   }
 
@@ -544,12 +615,22 @@ class DatabaseHelper {
 
   Future<void> updateDownloadStatus(String trackId, bool isDownloaded) async {
     final db = await database;
-    await db.update('tracks', {'isDownloaded': isDownloaded ? 1 : 0}, where: 'id = ?', whereArgs: [trackId]);
+    await db.update(
+      'tracks',
+      {'isDownloaded': isDownloaded ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [trackId],
+    );
   }
 
   Future<void> updateFavoriteStatus(String trackId, bool isFavorite) async {
     final db = await database;
-    await db.update('tracks', {'isFavorite': isFavorite ? 1 : 0}, where: 'id = ?', whereArgs: [trackId]);
+    await db.update(
+      'tracks',
+      {'isFavorite': isFavorite ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [trackId],
+    );
   }
 
   Future<List<PlaylistEntity>> getAllPlaylists() async {
@@ -560,27 +641,41 @@ class DatabaseHelper {
 
   Future<List<TrackEntity>> getTracksForPlaylist(String playlistId) async {
     final db = await database;
-    final maps = await db.rawQuery('''
+    final maps = await db.rawQuery(
+      '''
       SELECT t.* FROM tracks t
       INNER JOIN playlist_tracks pt ON t.id = pt.trackId
       WHERE pt.playlistId = ?
-    ''', [playlistId]);
+    ''',
+      [playlistId],
+    );
     return _withAlbumIds(db, maps.map((e) => TrackEntity.fromMap(e)).toList());
   }
-  
+
   Future<void> insertPlaylist(PlaylistEntity playlist) async {
     final db = await database;
-    await db.insert('playlists', playlist.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'playlists',
+      playlist.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<void> insertPlaylistTrack(String playlistId, String trackId) async {
     final db = await database;
-    await db.insert('playlist_tracks', {'playlistId': playlistId, 'trackId': trackId}, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('playlist_tracks', {
+      'playlistId': playlistId,
+      'trackId': trackId,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> deletePlaylistTrack(String playlistId, String trackId) async {
     final db = await database;
-    await db.delete('playlist_tracks', where: 'playlistId = ? AND trackId = ?', whereArgs: [playlistId, trackId]);
+    await db.delete(
+      'playlist_tracks',
+      where: 'playlistId = ? AND trackId = ?',
+      whereArgs: [playlistId, trackId],
+    );
   }
 
   Future<List<ChatMessageEntity>> getAllMessages() async {
@@ -591,24 +686,40 @@ class DatabaseHelper {
 
   Future<void> insertMessage(ChatMessageEntity message) async {
     final db = await database;
-    await db.insert('chat_messages', message.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'chat_messages',
+      message.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
-  
+
   Future<void> insertTrack(TrackEntity track) async {
     final db = await database;
-    await db.insert('tracks', _trackRow(track), conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'tracks',
+      _trackRow(track),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
     await _writeTrackAlbums(db, track.id, track.albumIds);
   }
 
   Future<void> insertAlbum(AlbumEntity album) async {
     final db = await database;
-    await db.insert('albums', album.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'albums',
+      album.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   // ── Users DAO (Phone+Password JWT + manual subscription) ───────────────
   Future<void> upsertUser(UserEntity user) async {
     final db = await database;
-    await db.insert('users', user.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'users',
+      user.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<UserEntity?> getCurrentUser() async {
@@ -620,7 +731,11 @@ class DatabaseHelper {
 
   Future<UserEntity?> getUserByPhone(String phone) async {
     final db = await database;
-    final maps = await db.query('users', where: 'phone = ?', whereArgs: [phone]);
+    final maps = await db.query(
+      'users',
+      where: 'phone = ?',
+      whereArgs: [phone],
+    );
     if (maps.isEmpty) return null;
     return UserEntity.fromMap(maps.first);
   }

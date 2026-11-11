@@ -167,7 +167,7 @@ class _SongsSectionState extends State<SongsSection> {
             physics: const NeverScrollableScrollPhysics(),
             shrinkWrap: true,
             itemCount: visibleTracks.length,
-            separatorBuilder: (_, index) => const SizedBox(height: 2),
+            separatorBuilder: (_, index) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final track = visibleTracks[index];
               return CompactTrackRow(

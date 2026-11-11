@@ -289,7 +289,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         delegate: SliverChildBuilderDelegate((context, index) {
                           final track = filteredTracks[index];
                           return Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
+                            padding: const EdgeInsets.only(bottom: 8),
                             child: CompactTrackRow(
                               track: track,
                               albumCoverImage: resolveTrackCoverImage(

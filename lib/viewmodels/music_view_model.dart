@@ -9,7 +9,7 @@ import 'package:rawang_melodies/data/local/database_helper.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/player/audio_player_engine.dart';
 
-enum AppTab { home, albums, offline, chat }
+enum AppTab { home, albums, videos, offline, chat }
 
 class MusicViewModel extends ChangeNotifier {
   final DatabaseHelper db = DatabaseHelper.instance;

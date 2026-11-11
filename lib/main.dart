@@ -3,7 +3,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/player/audio_player_engine.dart';
-import 'package:rawang_melodies/ui/components/app_top_bar.dart';
 import 'package:rawang_melodies/ui/components/dialogs.dart';
 import 'package:rawang_melodies/ui/components/full_screen_player_modal.dart';
 import 'package:rawang_melodies/ui/components/mini_player_bar.dart';
@@ -17,6 +16,7 @@ import 'package:rawang_melodies/ui/screens/owners_screen.dart';
 import 'package:rawang_melodies/ui/screens/search_screen.dart';
 import 'package:rawang_melodies/ui/screens/video_player_screen.dart';
 import 'package:rawang_melodies/ui/screens/settings/settings_screen.dart';
+import 'package:rawang_melodies/ui/screens/videos_screen.dart';
 import 'package:rawang_melodies/ui/screens/auth/auth_gate.dart';
 import 'package:rawang_melodies/ui/screens/auth/login_screen.dart';
 import 'package:rawang_melodies/ui/screens/splash_screen.dart';
@@ -62,32 +62,8 @@ class RawangMusicApp extends StatelessWidget {
   }
 }
 
-class MainScreen extends StatefulWidget {
+class MainScreen extends StatelessWidget {
   const MainScreen({super.key});
-
-  @override
-  State<MainScreen> createState() => _MainScreenState();
-}
-
-class _MainScreenState extends State<MainScreen> {
-  bool _showTopBar = true;
-
-  bool _handleScroll(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
-    if (notification is ScrollUpdateNotification) {
-      final delta = notification.scrollDelta ?? 0;
-      if (delta > 0 && notification.metrics.pixels > 8 && _showTopBar) {
-        setState(() => _showTopBar = false);
-      } else if (notification.metrics.pixels <= 8 && !_showTopBar) {
-        setState(() => _showTopBar = true);
-      }
-    } else if (notification is ScrollEndNotification &&
-        notification.metrics.pixels <= 8 &&
-        !_showTopBar) {
-      setState(() => _showTopBar = true);
-    }
-    return false;
-  }
 
   void _showLoginPrompt(BuildContext context) {
     showDialog(
@@ -169,18 +145,6 @@ class _MainScreenState extends State<MainScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            AnimatedSize(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
-              alignment: Alignment.topCenter,
-              child: _showTopBar
-                  ? AppTopBar(
-                      user: user,
-                      onSearchTap: () => _openSearch(context),
-                      onProfileTap: () => _openProfile(context),
-                    )
-                  : const SizedBox(width: double.infinity, height: 0),
-            ),
             if (inGrace)
               Container(
                 width: double.infinity,
@@ -204,15 +168,13 @@ class _MainScreenState extends State<MainScreen> {
                 ),
               ),
             Expanded(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: _handleScroll,
-                child: IndexedStack(
-                  index: musicViewModel.currentTab.index,
-                  children: _buildAllScreens(
-                    context,
-                    musicViewModel,
-                    chatViewModel,
-                  ),
+              child: IndexedStack(
+                index: musicViewModel.currentTab.index,
+                children: _buildAllScreens(
+                  context,
+                  musicViewModel,
+                  chatViewModel,
+                  user,
                 ),
               ),
             ),
@@ -270,14 +232,16 @@ class _MainScreenState extends State<MainScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: musicViewModel.currentTab.index,
         onDestinationSelected: (index) {
-          if (!_showTopBar) {
-            setState(() => _showTopBar = true);
-          }
           musicViewModel.selectTab(AppTab.values[index]);
         },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.album), label: 'Albums'),
+          NavigationDestination(
+            icon: Icon(Icons.play_circle_outline),
+            selectedIcon: Icon(Icons.play_circle),
+            label: 'Videos',
+          ),
           NavigationDestination(
             icon: Icon(Icons.offline_pin),
             label: 'Offline',
@@ -292,6 +256,7 @@ class _MainScreenState extends State<MainScreen> {
     BuildContext context,
     MusicViewModel viewModel,
     ChatViewModel chatViewModel,
+    UserEntity? user,
   ) {
     return [
       // AppTab.home (index 0)
@@ -388,6 +353,8 @@ class _MainScreenState extends State<MainScreen> {
                 );
               },
               onOpenSearch: () => _openSearch(context),
+              user: user,
+              onOpenProfile: () => _openProfile(context),
             ),
 
       // AppTab.albums (index 1)
@@ -430,7 +397,18 @@ class _MainScreenState extends State<MainScreen> {
               onSelectAlbum: viewModel.selectAlbum,
             ),
 
-      // AppTab.offline (index 2) - Favorites + Downloaded fused, playlists discarded
+      // AppTab.videos (index 2)
+      VideosScreen(
+        videos: viewModel.videos,
+        onPlayVideo: (video) {
+          viewModel.playerEngine.pausePlayback();
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => VideoPlayerScreen(video: video)),
+          );
+        },
+      ),
+
+      // AppTab.offline (index 3) - Favorites + Downloaded fused, playlists discarded
       OfflineScreen(
         downloadedTracks: viewModel.downloadedTracks,
         favoriteTracks: viewModel.favoriteTracks,
@@ -443,7 +421,7 @@ class _MainScreenState extends State<MainScreen> {
         onShare: (track) => showShareDialog(context, track),
       ),
 
-      // AppTab.chat (index 3)
+      // AppTab.chat (index 4)
       CommunityChatScreen(
         messages: chatViewModel.messages,
         onSendMessage: chatViewModel.sendMessage,

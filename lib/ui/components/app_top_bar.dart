@@ -17,17 +17,8 @@ class AppTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(
-          bottom: BorderSide(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
-          ),
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       child: Row(
         children: [
           Expanded(
@@ -37,24 +28,17 @@ class AppTopBar extends StatelessWidget {
               child: GestureDetector(
                 onTap: onSearchTap,
                 child: Container(
-                  height: 36,
+                  height: 38,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceVariant,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.08,
-                      ),
+                      color: Colors.white.withValues(alpha: 0.7),
                     ),
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.search,
-                        size: 17,
-                        color: theme.colorScheme.primary,
-                      ),
+                      const Icon(Icons.search, size: 18, color: Colors.white),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
@@ -62,8 +46,11 @@ class AppTopBar extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11.5,
-                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                            color: Colors.white.withValues(alpha: 0.92),
+                            shadows: const [
+                              Shadow(color: Colors.black54, blurRadius: 6),
+                            ],
                           ),
                         ),
                       ),
@@ -73,7 +60,7 @@ class AppTopBar extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Semantics(
             button: true,
             label: user == null ? 'Log in' : 'Account: ${user!.name}',
@@ -95,7 +82,6 @@ class _ProfileAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final avatarUrl = user?.avatarUrl == null || user!.avatarUrl.isEmpty
         ? ''
         : ApiService.resolveMediaUrl(user!.avatarUrl);
@@ -103,64 +89,53 @@ class _ProfileAvatar extends StatelessWidget {
         ? user!.name.trim().characters.first.toUpperCase()
         : '?';
 
+    final Widget avatar = user == null
+        ? const Icon(Icons.person_outline, size: 21, color: Colors.white)
+        : avatarUrl.isEmpty
+        ? Center(
+            child: Text(
+              initial,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
+                shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+              ),
+            ),
+          )
+        : CachedNetworkImage(
+            imageUrl: avatarUrl,
+            fit: BoxFit.cover,
+            memCacheWidth: 108,
+            placeholder: (context, url) => const SizedBox.shrink(),
+            errorWidget: (context, url, error) => Center(
+              child: Text(
+                initial,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+                ),
+              ),
+            ),
+          );
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Container(
           width: 36,
           height: 36,
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: theme.colorScheme.surfaceVariant,
             border: Border.all(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
+              color: Colors.white.withValues(alpha: 0.8),
+              width: 1.2,
             ),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: user == null
-              ? Icon(
-                  Icons.person_outline,
-                  size: 19,
-                  color: theme.colorScheme.onSurfaceVariant,
-                )
-              : avatarUrl.isEmpty
-              ? Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomLeft,
-                      end: Alignment.topRight,
-                      colors: [Color(0xFF059669), Color(0xFF34D399)],
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    initial,
-                    style: const TextStyle(
-                      color: Colors.black,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                )
-              : CachedNetworkImage(
-                  imageUrl: avatarUrl,
-                  fit: BoxFit.cover,
-                  memCacheWidth: 108,
-                  placeholder: (context, url) =>
-                      Container(color: theme.colorScheme.surfaceVariant),
-                  errorWidget: (context, url, error) => Container(
-                    color: theme.colorScheme.primary,
-                    alignment: Alignment.center,
-                    child: Text(
-                      initial,
-                      style: TextStyle(
-                        color: theme.colorScheme.onPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ),
+          child: avatar,
         ),
         if (user != null)
           Positioned(
@@ -170,9 +145,12 @@ class _ProfileAvatar extends StatelessWidget {
               width: 10,
               height: 10,
               decoration: BoxDecoration(
-                color: theme.colorScheme.primary,
+                color: const Color(0xFF34D399),
                 shape: BoxShape.circle,
-                border: Border.all(color: theme.colorScheme.surface, width: 2),
+                border: Border.all(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  width: 1.5,
+                ),
               ),
             ),
           ),

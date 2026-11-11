@@ -5,6 +5,7 @@ import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/data/remote/api_service.dart';
 import 'package:rawang_melodies/ui/components/album_card.dart';
+import 'package:rawang_melodies/ui/components/app_top_bar.dart';
 import 'package:rawang_melodies/ui/components/songs_section.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -27,6 +28,8 @@ class HomeScreen extends StatefulWidget {
   final void Function(String) onFilterByOwner;
   final VoidCallback onSeeAllOwners;
   final VoidCallback onOpenSearch;
+  final UserEntity? user;
+  final VoidCallback onOpenProfile;
 
   const HomeScreen({
     super.key,
@@ -49,6 +52,8 @@ class HomeScreen extends StatefulWidget {
     required this.onFilterByOwner,
     required this.onSeeAllOwners,
     required this.onOpenSearch,
+    this.user,
+    required this.onOpenProfile,
   });
 
   @override
@@ -144,7 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(20),
               child: AspectRatio(
-                aspectRatio: 16 / 8,
+                aspectRatio: 16 / 9,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -266,10 +271,20 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       },
                     ),
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: AppTopBar(
+                        user: widget.user,
+                        onSearchTap: widget.onOpenSearch,
+                        onProfileTap: widget.onOpenProfile,
+                      ),
+                    ),
                     if (_effectiveSlides.length > 1)
                       Positioned(
-                        top: 12,
-                        right: 12,
+                        bottom: 12,
+                        right: 16,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: List.generate(_effectiveSlides.length, (

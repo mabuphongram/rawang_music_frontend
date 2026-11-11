@@ -74,14 +74,14 @@ class CompactTrackRow extends StatelessWidget {
 
     return Material(
       color: isPlayingCurrentTrack
-          ? theme.colorScheme.primary.withValues(alpha: 0.10)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
+          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.4)
+          : theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTrackClick,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
               SizedBox(
@@ -270,29 +270,31 @@ class _LyricsBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final background = isDark
+        ? const Color(0xFF4A1030)
+        : const Color(0xFFFCE4EC);
+    final foreground = isDark
+        ? const Color(0xFFFFB3D1)
+        : const Color(0xFFAD1457);
     return Container(
       margin: const EdgeInsets.only(left: 8),
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
       decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer,
+        color: background,
         borderRadius: BorderRadius.circular(3),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.lyrics_outlined,
-            size: 9,
-            color: theme.colorScheme.onSecondaryContainer,
-          ),
+          Icon(Icons.lyrics_outlined, size: 9, color: foreground),
           const SizedBox(width: 2),
           Text(
             'Lyrics',
             style: TextStyle(
               fontSize: 9,
               fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onSecondaryContainer,
+              color: foreground,
             ),
           ),
         ],

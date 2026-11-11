@@ -703,6 +703,7 @@ class VideoEntity {
   final String id;
   final String title;
   final String description;
+  final String category;
   final String youtubeVideoId;
   final int durationSeconds;
   final int order;
@@ -712,6 +713,7 @@ class VideoEntity {
     required this.id,
     required this.title,
     this.description = '',
+    this.category = 'Other',
     required this.youtubeVideoId,
     this.durationSeconds = 0,
     this.order = 0,
@@ -747,6 +749,9 @@ class VideoEntity {
       id: (map['id'] ?? map['_id'] ?? '').toString(),
       title: (map['title'] ?? '').toString(),
       description: (map['description'] ?? '').toString(),
+      category: (map['category'] ?? 'Other').toString().trim().isEmpty
+          ? 'Other'
+          : (map['category']).toString().trim(),
       youtubeVideoId: (map['youtubeVideoId'] ?? '').toString(),
       durationSeconds: asInt(map['durationSeconds'], 0),
       order: asInt(map['order'], 0),
@@ -761,6 +766,7 @@ class VideoEntity {
       'id': id,
       'title': title,
       'description': description,
+      'category': category,
       'youtubeVideoId': youtubeVideoId,
       'durationSeconds': durationSeconds,
       'order': order,
