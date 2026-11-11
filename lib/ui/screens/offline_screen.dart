@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
+import 'package:rawang_melodies/services/download_manager.dart';
 import 'package:rawang_melodies/ui/components/track_list_item.dart';
 
 class OfflineScreen extends StatelessWidget {
@@ -48,15 +49,33 @@ class OfflineScreen extends StatelessWidget {
                       color: theme.colorScheme.primary,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(Icons.offline_pin, color: theme.colorScheme.onPrimary, size: 28),
+                    child: Icon(
+                      Icons.offline_pin,
+                      color: theme.colorScheme.onPrimary,
+                      size: 28,
+                    ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text("Offline & Favorites", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: theme.colorScheme.onPrimaryContainer)),
-                        Text("Favorites & downloads - ready without coverage.", style: TextStyle(fontSize: 12, color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.8))),
+                        Text(
+                          "Offline & Favorites",
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                        Text(
+                          "Favorites & downloads - ready without coverage.",
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onPrimaryContainer
+                                .withValues(alpha: 0.8),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -69,19 +88,41 @@ class OfflineScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Container(
               height: 44,
-              decoration: BoxDecoration(color: theme.colorScheme.surfaceVariant, borderRadius: BorderRadius.circular(14)),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceVariant,
+                borderRadius: BorderRadius.circular(14),
+              ),
               child: TabBar(
                 dividerColor: Colors.transparent,
-                indicator: BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(12), boxShadow: [BoxShadow(color: theme.colorScheme.primary.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 2))]),
+                indicator: BoxDecoration(
+                  color: theme.colorScheme.primary,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
                 indicatorSize: TabBarIndicatorSize.tab,
                 indicatorPadding: const EdgeInsets.all(4),
                 labelColor: theme.colorScheme.onPrimary,
                 unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
-                labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+                labelStyle: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontWeight: FontWeight.w500,
+                  fontSize: 13,
+                ),
                 tabs: [
                   Tab(text: 'Favorites  ${favoriteTracks.length}'),
-                  Tab(text: 'Downloaded  ${downloadedTracks.length}'),
+                  Tab(
+                    text:
+                        'Downloaded  ${downloadedTracks.length}/${DownloadManager.maxDownloadedSongs}',
+                  ),
                 ],
               ),
             ),
@@ -106,7 +147,8 @@ class OfflineScreen extends StatelessWidget {
                   tracks: downloadedTracks,
                   emptyIcon: Icons.download_done,
                   emptyTitle: 'No downloaded tracks yet.',
-                  emptySubtitle: 'Tap download icon on any Rawang song to store offline.',
+                  emptySubtitle:
+                      'Tap download icon on any Rawang song to store offline.',
                   currentPlayingTrackId: currentPlayingTrackId,
                   onPlayTrack: onPlayTrack,
                   onToggleDownload: onToggleDownload,
@@ -157,10 +199,27 @@ class _TrackTab extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
             const SizedBox(height: 40),
-            Icon(emptyIcon, size: 48, color: theme.colorScheme.onSurfaceVariant),
+            Icon(
+              emptyIcon,
+              size: 48,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
             const SizedBox(height: 8),
-            Text(emptyTitle, style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: theme.colorScheme.onSurface)),
-            Text(emptySubtitle, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+            Text(
+              emptyTitle,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            Text(
+              emptySubtitle,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
       );
@@ -173,19 +232,41 @@ class _TrackTab extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(isFavoriteTab ? 'Favorited (${tracks.length})' : 'Downloaded (${tracks.length})', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurfaceVariant)),
+                Text(
+                  isFavoriteTab
+                      ? 'Favorited (${tracks.length})'
+                      : 'Downloaded (${tracks.length})',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 ElevatedButton.icon(
                   onPressed: () => onPlayTrack(tracks.first, tracks),
                   icon: const Icon(Icons.play_arrow, size: 16),
-                  label: Text(isFavoriteTab ? 'Play Favorites' : 'Play Offline', style: const TextStyle(fontSize: 12)),
-                  style: ElevatedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6)),
+                  label: Text(
+                    isFavoriteTab ? 'Play Favorites' : 'Play Offline',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(bottom: 90),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+            ).copyWith(bottom: 90),
             itemCount: tracks.length,
             itemBuilder: (context, index) {
               final track = tracks[index];

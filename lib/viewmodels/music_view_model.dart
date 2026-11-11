@@ -8,12 +8,17 @@ import 'package:rawang_melodies/data/remote/auth_service.dart';
 import 'package:rawang_melodies/data/local/database_helper.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/player/audio_player_engine.dart';
+import 'package:rawang_melodies/services/download_manager.dart';
+import 'package:rawang_melodies/ui/app_feedback.dart';
 
 enum AppTab { home, albums, videos, offline, chat }
 
 class MusicViewModel extends ChangeNotifier {
   final DatabaseHelper db = DatabaseHelper.instance;
   final AudioPlayerEngine playerEngine;
+
+  Future<void> _downloadQueue = Future.value();
+  final Set<String> _queuedDownloadIds = {};
 
   AppTab currentTab = AppTab.home;
   String searchQuery = "";
@@ -48,6 +53,7 @@ class MusicViewModel extends ChangeNotifier {
   bool? _lastPresencePlaying;
   String? _presenceUserId;
   Timer? _presenceDebounce;
+  PlayerStateData? _lastPlayerSnapshot;
 
   List<AlbumEntity> get filteredAlbums {
     final query = searchQuery.trim().toLowerCase();
@@ -89,7 +95,20 @@ class MusicViewModel extends ChangeNotifier {
   MusicViewModel(this.playerEngine) {
     initializationDone = _loadData();
     playerEngine.addListener(() {
-      notifyListeners();
+      final state = playerEngine.playerState;
+      final previous = _lastPlayerSnapshot;
+      _lastPlayerSnapshot = state;
+      final hasVisibleChange =
+          previous == null ||
+          previous.currentTrack?.id != state.currentTrack?.id ||
+          previous.isPlaying != state.isPlaying ||
+          previous.durationSec != state.durationSec ||
+          previous.currentIndex != state.currentIndex ||
+          previous.isLooping != state.isLooping ||
+          previous.isShuffle != state.isShuffle ||
+          previous.isKaraokeMode != state.isKaraokeMode ||
+          previous.playlistQueue.length != state.playlistQueue.length;
+      if (hasVisibleChange) notifyListeners();
       _syncPresenceFromPlayer();
     });
     // Increment play count only when a track finishes playing naturally
@@ -233,6 +252,7 @@ class MusicViewModel extends ChangeNotifier {
         selectedPlaylist!.id,
       );
     }
+    await _reconcileDownloads();
     notifyListeners(); // ← UI renders immediately with cached data
 
     // ── Step 2: sync from API in background, write to cache, refresh UI ─
@@ -261,6 +281,7 @@ class MusicViewModel extends ChangeNotifier {
         );
       }
       await _loadPopularTracks();
+      await _reconcileDownloads();
     } catch (e) {
       syncError = "Failed to sync: $e";
       print(syncError);
@@ -268,6 +289,64 @@ class MusicViewModel extends ChangeNotifier {
       isSyncing = false;
       notifyListeners(); // ← UI refreshes silently with fresh data or error state
     }
+  }
+
+  Future<void> _reconcileDownloads() async {
+    await DownloadManager.instance.initialize();
+    if (!DownloadManager.instance.isInitialized) return;
+    final storedIds = DownloadManager.instance.downloadedTrackIds;
+
+    final staleIds = <String>[];
+    for (final track in downloadedTracks) {
+      if (!storedIds.contains(track.id)) staleIds.add(track.id);
+    }
+
+    final missingFlags = <String>[];
+    for (final track in tracks) {
+      if (storedIds.contains(track.id) && !track.isDownloaded) {
+        missingFlags.add(track.id);
+      }
+    }
+
+    for (final trackId in staleIds) {
+      await db.updateDownloadStatus(trackId, false);
+    }
+    for (final trackId in missingFlags) {
+      await db.updateDownloadStatus(trackId, true);
+    }
+
+    await _refreshDownloadedState(notify: false);
+  }
+
+  Future<void> _refreshDownloadedState({bool notify = true}) async {
+    final storedIds = DownloadManager.instance.downloadedTrackIds;
+
+    TrackEntity withDownloadFlag(TrackEntity track) {
+      final isDownloaded = storedIds.contains(track.id);
+      return track.isDownloaded == isDownloaded
+          ? track
+          : track.copyWith(isDownloaded: isDownloaded);
+    }
+
+    tracks = tracks.map(withDownloadFlag).toList();
+    favoriteTracks = favoriteTracks.map(withDownloadFlag).toList();
+    popularTracks = popularTracks.map(withDownloadFlag).toList();
+    selectedPlaylistTracks = selectedPlaylistTracks
+        .map(withDownloadFlag)
+        .toList();
+    downloadedTracks = (await db.getDownloadedTracks())
+        .where((track) => storedIds.contains(track.id))
+        .toList();
+
+    final current = playerEngine.playerState.currentTrack;
+    if (current != null &&
+        current.isDownloaded != storedIds.contains(current.id)) {
+      playerEngine.updateTrackMetadata(
+        current.copyWith(isDownloaded: storedIds.contains(current.id)),
+      );
+    }
+
+    if (notify) notifyListeners();
   }
 
   Future<void> _loadPopularTracks() async {
@@ -371,9 +450,65 @@ class MusicViewModel extends ChangeNotifier {
     playerEngine.playTrack(track, queue: playlistContext ?? [track]);
   }
 
-  Future<void> toggleDownload(TrackEntity track) async {
-    await db.updateDownloadStatus(track.id, !track.isDownloaded);
-    await _loadData();
+  Future<void> toggleDownload(TrackEntity track) {
+    if (!_queuedDownloadIds.add(track.id)) {
+      AppFeedback.showSnack('Download already in progress.');
+      return Future.value();
+    }
+
+    final completer = Completer<void>();
+    _downloadQueue = _downloadQueue.then((_) async {
+      try {
+        await _applyDownloadToggle(track);
+      } catch (e) {
+        debugPrint('Download toggle failed for ${track.id}: $e');
+        AppFeedback.showSnack('Download failed. Please try again.');
+      } finally {
+        _queuedDownloadIds.remove(track.id);
+        completer.complete();
+      }
+    });
+    return completer.future;
+  }
+
+  Future<void> _applyDownloadToggle(TrackEntity track) async {
+    final manager = DownloadManager.instance;
+    await manager.initialize();
+
+    if (manager.hasDownloaded(track.id)) {
+      await manager.remove(track.id);
+      await db.updateDownloadStatus(track.id, false);
+      await _refreshDownloadedState();
+      AppFeedback.showSnack('Removed "${track.title}" from downloads.');
+      return;
+    }
+
+    if (manager.downloadedCount >= DownloadManager.maxDownloadedSongs) {
+      AppFeedback.showDownloadLimitDialog(
+        limit: DownloadManager.maxDownloadedSongs,
+      );
+      return;
+    }
+
+    final remoteUrl = ApiService.resolveMediaUrl(track.audioUrl);
+    if (!remoteUrl.startsWith('http://') && !remoteUrl.startsWith('https://')) {
+      AppFeedback.showSnack('This track cannot be downloaded.');
+      return;
+    }
+
+    AppFeedback.showSnack('Downloading "${track.title}"...');
+    final downloaded = await manager.download(
+      trackId: track.id,
+      remoteUrl: remoteUrl,
+    );
+    if (!downloaded) {
+      AppFeedback.showSnack('Download failed. Check your connection.');
+      return;
+    }
+
+    await db.updateDownloadStatus(track.id, true);
+    await _refreshDownloadedState();
+    AppFeedback.showSnack('"${track.title}" is available offline.');
   }
 
   Future<void> toggleFavorite(TrackEntity track) async {

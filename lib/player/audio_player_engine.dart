@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/data/remote/api_service.dart';
+import 'package:rawang_melodies/services/audio_cache_manager.dart';
+import 'package:rawang_melodies/services/download_manager.dart';
 
 class PlayerStateData {
   final TrackEntity? currentTrack;
@@ -54,7 +56,8 @@ class PlayerStateData {
       isShuffle: isShuffle ?? this.isShuffle,
       playlistQueue: playlistQueue ?? this.playlistQueue,
       currentIndex: currentIndex ?? this.currentIndex,
-      isExpandedPlayerVisible: isExpandedPlayerVisible ?? this.isExpandedPlayerVisible,
+      isExpandedPlayerVisible:
+          isExpandedPlayerVisible ?? this.isExpandedPlayerVisible,
       isKaraokeMode: isKaraokeMode ?? this.isKaraokeMode,
     );
   }
@@ -83,13 +86,15 @@ class AudioPlayerEngine extends ChangeNotifier {
   AudioPlayerEngine() {
     _audioPlayer.positionStream.listen((pos) {
       if (!_isSynthPlaying) {
-        _updateState(_playerState.copyWith(
-          currentPositionSec: pos.inSeconds,
-          currentPositionMs: pos.inMilliseconds,
-        ));
+        _updateState(
+          _playerState.copyWith(
+            currentPositionSec: pos.inSeconds,
+            currentPositionMs: pos.inMilliseconds,
+          ),
+        );
       }
     });
-    
+
     _audioPlayer.playerStateStream.listen((state) {
       if (!_isSynthPlaying && !_isAdvancingTrack) {
         if (state.processingState == ProcessingState.completed) {
@@ -111,6 +116,18 @@ class AudioPlayerEngine extends ChangeNotifier {
     notifyListeners();
   }
 
+  void updateTrackMetadata(TrackEntity updated) {
+    final current = _playerState.currentTrack;
+    if (current == null || current.id != updated.id) return;
+
+    final queue = _playerState.playlistQueue
+        .map((track) => track.id == updated.id ? updated : track)
+        .toList();
+    _updateState(
+      _playerState.copyWith(currentTrack: updated, playlistQueue: queue),
+    );
+  }
+
   void playTrack(TrackEntity track, {List<TrackEntity>? queue}) {
     // Paywall: guests must log in (free 2y) before streaming.
     if (requireLogin) {
@@ -123,16 +140,18 @@ class AudioPlayerEngine extends ChangeNotifier {
 
     _stopCurrentPlayback();
 
-    _updateState(_playerState.copyWith(
-      currentTrack: track,
-      isPlaying: true,
-      currentPositionSec: 0,
-      currentPositionMs: 0,
-      durationSec: track.durationSeconds,
-      playlistQueue: activeQueue,
-      currentIndex: safeIndex,
-      isKaraokeMode: false, // Karaoke must only live within a single song
-    ));
+    _updateState(
+      _playerState.copyWith(
+        currentTrack: track,
+        isPlaying: true,
+        currentPositionSec: 0,
+        currentPositionMs: 0,
+        durationSec: track.durationSeconds,
+        playlistQueue: activeQueue,
+        currentIndex: safeIndex,
+        isKaraokeMode: false, // Karaoke must only live within a single song
+      ),
+    );
 
     _startAudioPlayback(track);
   }
@@ -170,7 +189,10 @@ class AudioPlayerEngine extends ChangeNotifier {
 
     int nextIndex = _playerState.currentIndex + 1;
     if (_playerState.isShuffle) {
-      nextIndex = (DateTime.now().millisecondsSinceEpoch % _playerState.playlistQueue.length).toInt();
+      nextIndex =
+          (DateTime.now().millisecondsSinceEpoch %
+                  _playerState.playlistQueue.length)
+              .toInt();
     } else if (nextIndex >= _playerState.playlistQueue.length) {
       nextIndex = 0;
     }
@@ -194,10 +216,12 @@ class AudioPlayerEngine extends ChangeNotifier {
   void seekTo(int seconds) {
     final maxDur = _playerState.durationSec;
     final clamped = seconds.clamp(0, maxDur);
-    _updateState(_playerState.copyWith(
-      currentPositionSec: clamped,
-      currentPositionMs: clamped * 1000,
-    ));
+    _updateState(
+      _playerState.copyWith(
+        currentPositionSec: clamped,
+        currentPositionMs: clamped * 1000,
+      ),
+    );
 
     if (_isSynthPlaying) {
       // Just update state
@@ -224,7 +248,9 @@ class AudioPlayerEngine extends ChangeNotifier {
   }
 
   void toggleKaraokeMode() {
-    _updateState(_playerState.copyWith(isKaraokeMode: !_playerState.isKaraokeMode));
+    _updateState(
+      _playerState.copyWith(isKaraokeMode: !_playerState.isKaraokeMode),
+    );
     if (_playerState.currentTrack != null && _playerState.isPlaying) {
       // Restart playback for karaoke vs normal track
       _startAudioPlayback(_playerState.currentTrack!);
@@ -243,8 +269,44 @@ class AudioPlayerEngine extends ChangeNotifier {
     if (url.startsWith('http://') || url.startsWith('https://')) {
       _isSynthPlaying = false;
       try {
-        final duration = await _audioPlayer.setUrl(url);
-        
+        final isKaraoke = _playerState.isKaraokeMode;
+        final cacheKey = '${track.id}|${isKaraoke ? 'karaoke' : 'original'}';
+
+        Duration? duration;
+        if (!isKaraoke) {
+          final downloadedPath = await DownloadManager.instance.localPathFor(
+            track.id,
+          );
+          if (currentToken != _playbackToken) return;
+          if (downloadedPath != null) {
+            try {
+              duration = await _audioPlayer.setFilePath(downloadedPath);
+            } catch (e) {
+              debugPrint('Downloaded audio playback failed: $e');
+            }
+            if (currentToken != _playbackToken) return;
+          }
+        }
+
+        if (duration == null) {
+          final source = await AudioCacheManager.instance.sourceFor(
+            cacheKey: cacheKey,
+            remoteUrl: url,
+          );
+          if (currentToken != _playbackToken) return;
+
+          try {
+            duration = source.isLocal
+                ? await _audioPlayer.setFilePath(source.path)
+                : await _audioPlayer.setUrl(source.path);
+          } catch (e) {
+            if (!source.isLocal) rethrow;
+            await AudioCacheManager.instance.remove(cacheKey);
+            if (currentToken != _playbackToken) return;
+            duration = await _audioPlayer.setUrl(url);
+          }
+        }
+
         // If another track was selected while we were awaiting setUrl, abort!
         if (currentToken != _playbackToken) return;
 
@@ -267,6 +329,7 @@ class AudioPlayerEngine extends ChangeNotifier {
   }
 
   void _playAcousticBambooTone(TrackEntity track) {
+    AudioCacheManager.instance.markInactive();
     _isSynthPlaying = true;
     _synthTimer?.cancel();
     if (_playerState.isPlaying) {
@@ -281,16 +344,18 @@ class AudioPlayerEngine extends ChangeNotifier {
         timer.cancel();
         return;
       }
-      
+
       final nextPos = _playerState.currentPositionSec + 1;
       if (nextPos >= _playerState.durationSec) {
         timer.cancel();
         _onPlaybackFinished();
       } else {
-        _updateState(_playerState.copyWith(
-          currentPositionSec: nextPos,
-          currentPositionMs: nextPos * 1000,
-        ));
+        _updateState(
+          _playerState.copyWith(
+            currentPositionSec: nextPos,
+            currentPositionMs: nextPos * 1000,
+          ),
+        );
       }
     });
   }
@@ -318,6 +383,7 @@ class AudioPlayerEngine extends ChangeNotifier {
   @override
   void dispose() {
     _synthTimer?.cancel();
+    AudioCacheManager.instance.markInactive();
     _audioPlayer.dispose();
     super.dispose();
   }

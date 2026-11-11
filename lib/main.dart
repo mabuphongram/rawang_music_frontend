@@ -3,6 +3,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/player/audio_player_engine.dart';
+import 'package:rawang_melodies/ui/app_feedback.dart';
 import 'package:rawang_melodies/ui/components/dialogs.dart';
 import 'package:rawang_melodies/ui/components/full_screen_player_modal.dart';
 import 'package:rawang_melodies/ui/components/mini_player_bar.dart';
@@ -54,6 +55,8 @@ class RawangMusicApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Rawang Melodies',
+      navigatorKey: AppFeedback.navigatorKey,
+      scaffoldMessengerKey: AppFeedback.scaffoldMessengerKey,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       home: const SplashScreen(nextScreen: AuthGate()),
@@ -119,7 +122,6 @@ class MainScreen extends StatelessWidget {
     final musicViewModel = context.watch<MusicViewModel>();
     final chatViewModel = context.watch<ChatViewModel>();
     final authViewModel = context.watch<AuthViewModel>();
-    final playerState = musicViewModel.playerEngine.playerState;
 
     // Paywall: guests can browse but streaming needs a (free) account.
     final engine = musicViewModel.playerEngine;
@@ -130,16 +132,6 @@ class MainScreen extends StatelessWidget {
     musicViewModel.updatePresenceIdentity(user);
     final inGrace =
         user != null && !user.isSubscriptionActive && user.inGracePeriod;
-
-    String? miniPlayerCoverImage;
-    if (playerState.currentTrack != null) {
-      for (var album in musicViewModel.albums) {
-        if (album.id == playerState.currentTrack!.albumId) {
-          miniPlayerCoverImage = album.coverImage;
-          break;
-        }
-      }
-    }
 
     return Scaffold(
       body: SafeArea(
@@ -178,54 +170,73 @@ class MainScreen extends StatelessWidget {
                 ),
               ),
             ),
-            if (playerState.currentTrack != null)
-              MiniPlayerBar(
-                playerState: playerState,
-                albumCoverImage: miniPlayerCoverImage,
-                onTogglePlayPause: musicViewModel.playerEngine.togglePlayPause,
-                onNext: musicViewModel.playerEngine.playNext,
-                onExpandPlayer: () {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (context) {
-                      return Consumer<MusicViewModel>(
-                        builder: (context, mvm, child) {
-                          final state = mvm.playerEngine.playerState;
-                          String? coverImage;
-                          if (state.currentTrack != null) {
-                            for (var album in mvm.albums) {
-                              if (album.id == state.currentTrack!.albumId) {
-                                coverImage = album.coverImage;
-                                break;
+            Consumer<AudioPlayerEngine>(
+              builder: (context, player, child) {
+                final state = player.playerState;
+                final track = state.currentTrack;
+                if (track == null) return const SizedBox.shrink();
+
+                String? coverImage;
+                for (final album in musicViewModel.albums) {
+                  if (album.id == track.albumId) {
+                    coverImage = album.coverImage;
+                    break;
+                  }
+                }
+
+                return MiniPlayerBar(
+                  playerState: state,
+                  albumCoverImage: coverImage,
+                  onTogglePlayPause: player.togglePlayPause,
+                  onNext: player.playNext,
+                  onExpandPlayer: () {
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (context) {
+                        return Consumer<AudioPlayerEngine>(
+                          builder: (context, player, child) {
+                            final state = player.playerState;
+                            final track = state.currentTrack;
+                            String? coverImage;
+                            if (track != null) {
+                              for (final album in musicViewModel.albums) {
+                                if (album.id == track.albumId) {
+                                  coverImage = album.coverImage;
+                                  break;
+                                }
                               }
                             }
-                          }
 
-                          return FullScreenPlayerModal(
-                            playerState: state,
-                            albumCoverImage: coverImage,
-                            onDismiss: () => Navigator.pop(context),
-                            onTogglePlayPause: mvm.playerEngine.togglePlayPause,
-                            onNext: mvm.playerEngine.playNext,
-                            onPrevious: mvm.playerEngine.playPrevious,
-                            onSeekTo: mvm.playerEngine.seekTo,
-                            onSeekRelative: mvm.playerEngine.seekRelative,
-                            onToggleLoop: mvm.playerEngine.toggleLoop,
-                            onToggleShuffle: mvm.playerEngine.toggleShuffle,
-                            onToggleDownload: () =>
-                                mvm.toggleDownload(state.currentTrack!),
-                            onToggleFavorite: () =>
-                                mvm.toggleFavorite(state.currentTrack!),
-                            onToggleKaraokeMode: mvm.toggleKaraokeMode,
-                          );
-                        },
-                      );
-                    },
-                  );
-                },
-              ),
+                            return FullScreenPlayerModal(
+                              playerState: state,
+                              albumCoverImage: coverImage,
+                              onDismiss: () => Navigator.pop(context),
+                              onTogglePlayPause: player.togglePlayPause,
+                              onNext: player.playNext,
+                              onPrevious: player.playPrevious,
+                              onSeekTo: player.seekTo,
+                              onSeekRelative: player.seekRelative,
+                              onToggleLoop: player.toggleLoop,
+                              onToggleShuffle: player.toggleShuffle,
+                              onToggleDownload: track == null
+                                  ? () {}
+                                  : () => musicViewModel.toggleDownload(track),
+                              onToggleFavorite: track == null
+                                  ? () {}
+                                  : () => musicViewModel.toggleFavorite(track),
+                              onToggleKaraokeMode:
+                                  musicViewModel.toggleKaraokeMode,
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                );
+              },
+            ),
           ],
         ),
       ),
