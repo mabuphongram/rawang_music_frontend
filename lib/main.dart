@@ -1,8 +1,13 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/player/audio_player_engine.dart';
+import 'package:rawang_melodies/services/push_notification_service.dart';
 import 'package:rawang_melodies/ui/app_feedback.dart';
 import 'package:rawang_melodies/ui/components/dialogs.dart';
 import 'package:rawang_melodies/ui/components/full_screen_player_modal.dart';
@@ -29,6 +34,15 @@ import 'package:rawang_melodies/viewmodels/music_view_model.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: '.env');
+
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      await Firebase.initializeApp();
+    } catch (e) {
+      debugPrint('Firebase initialization failed: $e');
+    }
+  }
+
   runApp(
     MultiProvider(
       providers: [
@@ -46,6 +60,12 @@ void main() async {
       child: const RawangMusicApp(),
     ),
   );
+
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(PushNotificationService.instance.initialize());
+    });
+  }
 }
 
 class RawangMusicApp extends StatelessWidget {

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "656766308272",
+    "project_id": "fcmtest-165b9",
+    "storage_bucket": "fcmtest-165b9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:656766308272:android:e523886b35f6578b545075",
+        "android_client_info": {
+          "package_name": "com.example.rawang_melodies"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAFndeNwHMqkxZ5SMutdrnVO9p9C5Ro62Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
