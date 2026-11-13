@@ -6,7 +6,7 @@ import 'package:rawang_melodies/data/remote/api_service.dart';
 
 class DatabaseHelper {
   static const _databaseName = "rawang_database.db";
-  static const _databaseVersion = 11;
+  static const _databaseVersion = 12;
 
   DatabaseHelper._privateConstructor();
   static final DatabaseHelper instance = DatabaseHelper._privateConstructor();
@@ -186,6 +186,16 @@ class DatabaseHelper {
         );
       }
     }
+
+    if (oldVersion < 12) {
+      final cols = await db.rawQuery("PRAGMA table_info(albums)");
+      final existing = cols.map((c) => c['name'] as String).toSet();
+      if (!existing.contains('isPremium')) {
+        await db.execute(
+          'ALTER TABLE albums ADD COLUMN isPremium INTEGER DEFAULT 0',
+        );
+      }
+    }
   }
 
   Future _onCreate(Database db, int version) async {
@@ -198,6 +208,7 @@ class DatabaseHelper {
         coverImage TEXT,
         releaseYear INTEGER,
         description TEXT,
+        isPremium INTEGER DEFAULT 0,
         trackCount INTEGER
       )
     ''');

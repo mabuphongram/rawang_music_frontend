@@ -12,11 +12,12 @@ class AlbumDetailScreen extends StatelessWidget {
   final VoidCallback onBack;
   final void Function(TrackEntity, List<TrackEntity>) onPlayTrack;
   final VoidCallback onPlayAll;
-  final VoidCallback onDownloadAlbum;
+  final VoidCallback onPurchaseAlbum;
   final void Function(TrackEntity) onToggleDownload;
   final void Function(TrackEntity) onToggleFavorite;
   final void Function(TrackEntity) onAddToPlaylist;
   final void Function(TrackEntity) onShare;
+  final bool Function(TrackEntity) isTrackLocked;
 
   const AlbumDetailScreen({
     super.key,
@@ -26,17 +27,19 @@ class AlbumDetailScreen extends StatelessWidget {
     required this.onBack,
     required this.onPlayTrack,
     required this.onPlayAll,
-    required this.onDownloadAlbum,
+    required this.onPurchaseAlbum,
     required this.onToggleDownload,
     required this.onToggleFavorite,
     required this.onAddToPlaylist,
     required this.onShare,
+    required this.isTrackLocked,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
+    final isPremium = album.isPremium;
+
     return Column(
       children: [
         const SizedBox(height: 12),
@@ -44,10 +47,7 @@ class AlbumDetailScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: onBack,
-              ),
+              IconButton(icon: const Icon(Icons.arrow_back), onPressed: onBack),
               // Text(
               //   "Rvwàng Zaywàrì V1.0.0",
               //   style: TextStyle(
@@ -67,43 +67,59 @@ class AlbumDetailScreen extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Builder(builder: (context) {
-                    final imageUrl = ApiService.resolveMediaUrl(album.coverImage);
-                    return ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: imageUrl.isEmpty
-                          ? Container(
-                              width: 110,
-                              height: 110,
-                              color: Colors.grey.shade800,
-                              child: const Center(
-                                child: Icon(Icons.album, size: 40, color: Colors.white54),
-                              ),
-                            )
-                          : CachedNetworkImage(
-                              imageUrl: imageUrl,
-                              width: 110,
-                              height: 110,
-                              fit: BoxFit.cover,
-                              memCacheWidth: 220,
-                              placeholder: (context, url) => Container(
-                                width: 110,
-                                height: 110,
-                                color: Colors.grey.shade800,
-                                child: const Center(child: CircularProgressIndicator()),
-                              ),
-                              errorWidget: (context, url, error) => Container(
+                  Builder(
+                    builder: (context) {
+                      final imageUrl = ApiService.resolveMediaUrl(
+                        album.coverImage,
+                      );
+                      return ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: imageUrl.isEmpty
+                            ? Container(
                                 width: 110,
                                 height: 110,
                                 color: Colors.grey.shade800,
                                 child: const Center(
-                                  child: Icon(Icons.album, size: 40, color: Colors.white54),
+                                  child: Icon(
+                                    Icons.album,
+                                    size: 40,
+                                    color: Colors.white54,
+                                  ),
+                                ),
+                              )
+                            : CachedNetworkImage(
+                                imageUrl: imageUrl,
+                                width: 110,
+                                height: 110,
+                                fit: BoxFit.cover,
+                                memCacheWidth: 220,
+                                placeholder: (context, url) => Container(
+                                  width: 110,
+                                  height: 110,
+                                  color: Colors.grey.shade800,
+                                  child: const Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                ),
+                                errorWidget: (context, url, error) => Container(
+                                  width: 110,
+                                  height: 110,
+                                  color: Colors.grey.shade800,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.album,
+                                      size: 40,
+                                      color: Colors.white54,
+                                    ),
+                                  ),
+                                ),
+                                fadeInDuration: const Duration(
+                                  milliseconds: 200,
                                 ),
                               ),
-                              fadeInDuration: const Duration(milliseconds: 200),
-                            ),
-                    );
-                  }),
+                      );
+                    },
+                  ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
@@ -117,6 +133,10 @@ class AlbumDetailScreen extends StatelessWidget {
                             color: theme.colorScheme.onBackground,
                           ),
                         ),
+                        if (!isPremium) ...[
+                          const SizedBox(height: 4),
+                          const AlbumTierBadge(isPremium: false),
+                        ],
                         Text(
                           album.ownerName,
                           style: TextStyle(
@@ -129,7 +149,9 @@ class AlbumDetailScreen extends StatelessWidget {
                           "${tracks.length} tracks",
                           style: TextStyle(
                             fontSize: 12,
-                            color: theme.colorScheme.onBackground.withOpacity(0.7),
+                            color: theme.colorScheme.onBackground.withOpacity(
+                              0.7,
+                            ),
                           ),
                         ),
                       ],
@@ -151,22 +173,19 @@ class AlbumDetailScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: onPlayAll,
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text("Play All"),
+                      onPressed: isPremium ? onPurchaseAlbum : onPlayAll,
+                      icon: Icon(isPremium ? Icons.lock : Icons.play_arrow),
+                      label: Text(isPremium ? "ဝယ်မည်" : "Play All"),
                       style: ElevatedButton.styleFrom(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onDownloadAlbum,
-                      icon: const Icon(Icons.download),
-                      label: const Text("Upload a song"),
-                      style: OutlinedButton.styleFrom(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        backgroundColor: isPremium
+                            ? const Color.fromARGB(255, 245, 191, 14)
+                            : null,
+                        foregroundColor: isPremium
+                            ? const Color.fromARGB(255, 26, 19, 3)
+                            : null,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ),
@@ -182,18 +201,21 @@ class AlbumDetailScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              ...tracks.map((track) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: TrackListItem(
-                      track: track,
-                      isPlayingCurrentTrack: track.id == currentPlayingTrackId,
-                      onTrackClick: () => onPlayTrack(track, tracks),
-                      onToggleDownload: () => onToggleDownload(track),
-                      onToggleFavorite: () => onToggleFavorite(track),
-                      onAddToPlaylist: () => onAddToPlaylist(track),
-                      onShare: () => onShare(track),
-                    ),
-                  )),
+              ...tracks.map(
+                (track) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8.0),
+                  child: TrackListItem(
+                    track: track,
+                    isPlayingCurrentTrack: track.id == currentPlayingTrackId,
+                    isLocked: isPremium || isTrackLocked(track),
+                    onTrackClick: () => onPlayTrack(track, tracks),
+                    onToggleDownload: () => onToggleDownload(track),
+                    onToggleFavorite: () => onToggleFavorite(track),
+                    onAddToPlaylist: () => onAddToPlaylist(track),
+                    onShare: () => onShare(track),
+                  ),
+                ),
+              ),
               const SizedBox(height: 90),
             ],
           ),

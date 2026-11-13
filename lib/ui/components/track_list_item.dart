@@ -12,8 +12,10 @@ class TrackListItem extends StatelessWidget {
   final VoidCallback onAddToPlaylist;
   final VoidCallback onShare;
   final String? albumCoverImage;
+
   /// When false, the cover circle shows no play icon / playing indicator.
   final bool showPlayOverlay;
+  final bool isLocked;
 
   const TrackListItem({
     super.key,
@@ -26,6 +28,7 @@ class TrackListItem extends StatelessWidget {
     required this.onShare,
     this.albumCoverImage,
     this.showPlayOverlay = true,
+    this.isLocked = false,
   });
 
   String _formatDuration(int seconds) {
@@ -40,13 +43,13 @@ class TrackListItem extends StatelessWidget {
     final coverUrl = albumCoverImage != null && albumCoverImage!.isNotEmpty
         ? ApiService.resolveMediaUrl(albumCoverImage!)
         : '';
-    
+
     return GestureDetector(
       onTap: onTrackClick,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: isPlayingCurrentTrack 
+          color: isPlayingCurrentTrack
               ? theme.colorScheme.primaryContainer.withOpacity(0.4)
               : theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
@@ -56,148 +59,170 @@ class TrackListItem extends StatelessWidget {
             Stack(
               alignment: Alignment.center,
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: theme.colorScheme.surfaceVariant,
-                    image: coverUrl.isNotEmpty
-                        ? DecorationImage(
-                            image: CachedNetworkImageProvider(coverUrl),
-                            fit: BoxFit.cover,
-                          )
-                        : null,
+                Opacity(
+                  opacity: isLocked ? 0.55 : 1.0,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: theme.colorScheme.surfaceVariant,
+                      image: coverUrl.isNotEmpty
+                          ? DecorationImage(
+                              image: CachedNetworkImageProvider(coverUrl),
+                              fit: BoxFit.cover,
+                            )
+                          : null,
+                    ),
                   ),
                 ),
-                if (showPlayOverlay) ...[
+                if (isLocked) ...[
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.black.withOpacity(0.45),
+                    ),
+                  ),
+                  const Icon(Icons.lock, color: Colors.white, size: 20),
+                ] else if (showPlayOverlay) ...[
                   Container(
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: Colors.black.withOpacity(
-                          isPlayingCurrentTrack ? 0.55 : 0.35),
+                        isPlayingCurrentTrack ? 0.55 : 0.35,
+                      ),
                     ),
                   ),
                   if (isPlayingCurrentTrack)
                     const _PlayingBars(color: Colors.white)
                   else
-                    const Icon(
-                      Icons.play_arrow,
-                      color: Colors.white,
-                      size: 24,
-                    ),
+                    const Icon(Icons.play_arrow, color: Colors.white, size: 24),
                 ] else if (isPlayingCurrentTrack)
                   const _PlayingBars(color: Colors.white),
               ],
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    track.title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: isPlayingCurrentTrack 
-                          ? theme.colorScheme.primary 
-                          : theme.colorScheme.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (track.rawangTitle.isNotEmpty)
+              child: Opacity(
+                opacity: isLocked ? 0.55 : 1.0,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      track.rawangTitle,
+                      track.title,
                       style: TextStyle(
-                        fontSize: 12,
-                        color: theme.colorScheme.primary.withOpacity(0.9),
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: isPlayingCurrentTrack
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurface,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          "${track.artistName} • ${_formatDuration(track.durationSeconds)}",
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                    if (track.rawangTitle.isNotEmpty)
+                      Text(
+                        track.rawangTitle,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.primary.withOpacity(0.9),
+                          fontWeight: FontWeight.w500,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      if (track.lyrics.trim().isNotEmpty)
-                        Container(
-                          margin: const EdgeInsets.only(left: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(3),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            "${track.artistName} • ${_formatDuration(track.durationSeconds)}",
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.lyrics_outlined,
-                                size: 9,
-                                color: theme.colorScheme.onSecondaryContainer,
-                              ),
-                              const SizedBox(width: 2),
-                              Text(
-                                "Lyrics",
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
+                        ),
+                        if (track.lyrics.trim().isNotEmpty)
+                          Container(
+                            margin: const EdgeInsets.only(left: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.secondaryContainer,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.lyrics_outlined,
+                                  size: 9,
                                   color: theme.colorScheme.onSecondaryContainer,
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (track.hasKaraoke)
-                        Container(
-                          margin: const EdgeInsets.only(left: 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.tertiaryContainer,
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                          child: Text(
-                            "🎤 Karaoke",
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.onTertiaryContainer,
+                                const SizedBox(width: 2),
+                                Text(
+                                  "Lyrics",
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                    color:
+                                        theme.colorScheme.onSecondaryContainer,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ],
+                        if (track.hasKaraoke)
+                          Container(
+                            margin: const EdgeInsets.only(left: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.tertiaryContainer,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Text(
+                              "🎤 Karaoke",
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.onTertiaryContainer,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             IconButton(
               icon: Icon(
                 track.isDownloaded ? Icons.download_done : Icons.download,
-                color: track.isDownloaded 
-                    ? theme.colorScheme.primary 
+                color: isLocked
+                    ? theme.colorScheme.onSurfaceVariant.withOpacity(0.25)
+                    : track.isDownloaded
+                    ? theme.colorScheme.primary
                     : theme.colorScheme.onSurfaceVariant.withOpacity(0.5),
                 size: 20,
               ),
-              onPressed: onToggleDownload,
+              onPressed: isLocked ? null : onToggleDownload,
             ),
             IconButton(
               icon: Icon(
                 track.isFavorite ? Icons.favorite : Icons.favorite_border,
-                color: track.isFavorite 
-                    ? theme.colorScheme.tertiary 
+                color: track.isFavorite
+                    ? theme.colorScheme.tertiary
                     : theme.colorScheme.onSurfaceVariant.withOpacity(0.5),
                 size: 20,
               ),

@@ -90,8 +90,8 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final viewModel = context.watch<MusicViewModel>();
-    final genres = _genres(viewModel.tracks);
-    final filteredTracks = _filterTracks(viewModel.tracks);
+    final genres = _genres(viewModel.playableTracks);
+    final filteredTracks = _filterTracks(viewModel.playableTracks);
     final filteredOwners = _filterOwners(viewModel.owners);
     final filteredAlbums = _filterAlbums(viewModel.albums);
 
@@ -455,9 +455,13 @@ class _AlbumChips extends StatelessWidget {
           for (var i = 0; i < albums.length; i++) ...[
             if (i > 0) const SizedBox(width: 6),
             _ResultChip(
-              icon: Icons.album_outlined,
+              icon: albums[i].isPremium
+                  ? Icons.lock_outline
+                  : Icons.album_outlined,
               label: albums[i].title,
-              color: theme.colorScheme.primary,
+              color: albums[i].isPremium
+                  ? const Color(0xFFF5A623)
+                  : theme.colorScheme.primary,
               onTap: () => onSelect(albums[i]),
             ),
           ],

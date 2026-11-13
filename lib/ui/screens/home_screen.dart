@@ -127,6 +127,16 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final premiumAlbumIds = widget.albums
+        .where((album) => album.isPremium)
+        .map((album) => album.id)
+        .toSet();
+    final playableTracks = widget.tracks
+        .where((track) => !track.albumIds.any(premiumAlbumIds.contains))
+        .toList();
+    final playablePopularTracks = widget.popularTracks
+        .where((track) => !track.albumIds.any(premiumAlbumIds.contains))
+        .toList();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 80),
@@ -581,8 +591,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
           // Songs with New / Popular / genre filters
           SongsSection(
-            tracks: widget.tracks,
-            popularTracks: widget.popularTracks,
+            tracks: playableTracks,
+            popularTracks: playablePopularTracks,
             albums: widget.albums,
             owners: widget.owners,
             currentPlayingTrackId: widget.currentPlayingTrackId,

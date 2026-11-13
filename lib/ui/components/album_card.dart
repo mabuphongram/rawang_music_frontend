@@ -41,31 +41,72 @@ class AlbumCard extends StatelessWidget {
             children: [
               AspectRatio(
                 aspectRatio: 1,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Builder(builder: (context) {
-                    final imageUrl = ApiService.resolveMediaUrl(album.coverImage);
-                    if (imageUrl.isEmpty) {
-                      return Container(
-                        color: Theme.of(context).colorScheme.secondaryContainer,
-                        child: Icon(Icons.album, size: 48, color: Theme.of(context).colorScheme.onSecondaryContainer.withOpacity(0.5)),
-                      );
-                    }
-                    return CachedNetworkImage(
-                      imageUrl: imageUrl,
-                      fit: BoxFit.cover,
-                      memCacheWidth: 400,
-                      placeholder: (context, url) => Container(
-                        color: Theme.of(context).colorScheme.secondaryContainer,
-                        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Builder(
+                        builder: (context) {
+                          final imageUrl = ApiService.resolveMediaUrl(
+                            album.coverImage,
+                          );
+                          if (imageUrl.isEmpty) {
+                            return Container(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.secondaryContainer,
+                              child: Icon(
+                                Icons.album,
+                                size: 48,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSecondaryContainer
+                                    .withOpacity(0.5),
+                              ),
+                            );
+                          }
+                          return CachedNetworkImage(
+                            imageUrl: imageUrl,
+                            fit: BoxFit.cover,
+                            memCacheWidth: 400,
+                            placeholder: (context, url) => Container(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.secondaryContainer,
+                              child: const Center(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            ),
+                            errorWidget: (context, url, error) => Container(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.secondaryContainer,
+                              child: Icon(
+                                Icons.album,
+                                size: 48,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSecondaryContainer
+                                    .withOpacity(0.5),
+                              ),
+                            ),
+                            fadeInDuration: const Duration(milliseconds: 200),
+                          );
+                        },
                       ),
-                      errorWidget: (context, url, error) => Container(
-                        color: Theme.of(context).colorScheme.secondaryContainer,
-                        child: Icon(Icons.album, size: 48, color: Theme.of(context).colorScheme.onSecondaryContainer.withOpacity(0.5)),
+                    ),
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: AlbumTierBadge(
+                        isPremium: album.isPremium,
+                        compact: true,
                       ),
-                      fadeInDuration: const Duration(milliseconds: 200),
-                    );
-                  }),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 10),
@@ -93,9 +134,14 @@ class AlbumCard extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
@@ -128,3 +174,51 @@ class AlbumCard extends StatelessWidget {
   }
 }
 
+class AlbumTierBadge extends StatelessWidget {
+  final bool isPremium;
+  final bool compact;
+
+  const AlbumTierBadge({
+    super.key,
+    required this.isPremium,
+    this.compact = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isPremium
+        ? const Color(0xFFF5A623)
+        : Theme.of(context).colorScheme.primary;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 8,
+        vertical: compact ? 2 : 3,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.7), width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isPremium ? Icons.workspace_premium : Icons.lock_open,
+            size: compact ? 10 : 12,
+            color: color,
+          ),
+          const SizedBox(width: 3),
+          Text(
+            isPremium ? 'PREMIUM' : 'FREE',
+            style: TextStyle(
+              fontSize: compact ? 8 : 9,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

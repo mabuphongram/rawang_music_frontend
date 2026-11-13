@@ -88,11 +88,30 @@ class MusicViewModel extends ChangeNotifier {
     return tracks.where((t) => t.albumIds.contains(selectedAlbum!.id)).toList();
   }
 
+  bool isTrackPremium(TrackEntity track) {
+    for (final album in albums) {
+      if (album.isPremium && track.albumIds.contains(album.id)) return true;
+    }
+    return false;
+  }
+
+  List<TrackEntity> get playableTracks =>
+      tracks.where((track) => !isTrackPremium(track)).toList();
+
+  List<TrackEntity> get playablePopularTracks =>
+      popularTracks.where((track) => !isTrackPremium(track)).toList();
+
   List<TrackEntity> selectedPlaylistTracks = [];
 
   late Future<void> initializationDone;
 
   MusicViewModel(this.playerEngine) {
+    playerEngine.isTrackBlocked = isTrackPremium;
+    playerEngine.onBlockedPremiumPlay = () {
+      AppFeedback.showSnack(
+        'This song is locked because it belongs to a premium album.',
+      );
+    };
     initializationDone = _loadData();
     playerEngine.addListener(() {
       final state = playerEngine.playerState;
@@ -253,6 +272,7 @@ class MusicViewModel extends ChangeNotifier {
       );
     }
     await _reconcileDownloads();
+    _pauseIfPremiumCurrent();
     notifyListeners(); // ← UI renders immediately with cached data
 
     // ── Step 2: sync from API in background, write to cache, refresh UI ─
@@ -282,12 +302,20 @@ class MusicViewModel extends ChangeNotifier {
       }
       await _loadPopularTracks();
       await _reconcileDownloads();
+      _pauseIfPremiumCurrent();
     } catch (e) {
       syncError = "Failed to sync: $e";
       print(syncError);
     } finally {
       isSyncing = false;
       notifyListeners(); // ← UI refreshes silently with fresh data or error state
+    }
+  }
+
+  void _pauseIfPremiumCurrent() {
+    final current = playerEngine.playerState.currentTrack;
+    if (current != null && isTrackPremium(current)) {
+      playerEngine.pausePlayback();
     }
   }
 
@@ -447,10 +475,26 @@ class MusicViewModel extends ChangeNotifier {
   }
 
   void playTrack(TrackEntity track, {List<TrackEntity>? playlistContext}) {
-    playerEngine.playTrack(track, queue: playlistContext ?? [track]);
+    if (isTrackPremium(track)) {
+      AppFeedback.showSnack(
+        'This song is locked because it belongs to a premium album.',
+      );
+      return;
+    }
+    final queue = (playlistContext ?? [track])
+        .where((item) => !isTrackPremium(item))
+        .toList();
+    if (!queue.any((item) => item.id == track.id)) {
+      queue.insert(0, track);
+    }
+    playerEngine.playTrack(track, queue: queue);
   }
 
   Future<void> toggleDownload(TrackEntity track) {
+    if (!track.isDownloaded && isTrackPremium(track)) {
+      AppFeedback.showSnack('Premium album tracks cannot be downloaded.');
+      return Future.value();
+    }
     if (!_queuedDownloadIds.add(track.id)) {
       AppFeedback.showSnack('Download already in progress.');
       return Future.value();

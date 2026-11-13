@@ -19,6 +19,7 @@ import 'package:rawang_melodies/ui/screens/contribute_screen.dart';
 import 'package:rawang_melodies/ui/screens/home_screen.dart';
 import 'package:rawang_melodies/ui/screens/offline_screen.dart';
 import 'package:rawang_melodies/ui/screens/owners_screen.dart';
+import 'package:rawang_melodies/ui/screens/payment_detail_screen.dart';
 import 'package:rawang_melodies/ui/screens/search_screen.dart';
 import 'package:rawang_melodies/ui/screens/video_player_screen.dart';
 import 'package:rawang_melodies/ui/screens/settings/settings_screen.dart';
@@ -38,6 +39,7 @@ void main() async {
   if (defaultTargetPlatform == TargetPlatform.android) {
     try {
       await Firebase.initializeApp();
+      PushNotificationService.registerBackgroundHandler();
     } catch (e) {
       debugPrint('Firebase initialization failed: $e');
     }
@@ -318,7 +320,12 @@ class MainScreen extends StatelessWidget {
                   );
                 }
               },
-              onDownloadAlbum: () {},
+              onPurchaseAlbum: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      PaymentDetailScreen(album: viewModel.homeSelectedAlbum!),
+                ),
+              ),
               onToggleDownload: viewModel.toggleDownload,
               onToggleFavorite: viewModel.toggleFavorite,
               onAddToPlaylist: (track) {
@@ -329,6 +336,7 @@ class MainScreen extends StatelessWidget {
                 );
               },
               onShare: (track) => showShareDialog(context, track),
+              isTrackLocked: viewModel.isTrackPremium,
             )
           : HomeScreen(
               albums: viewModel.albums,
@@ -406,7 +414,12 @@ class MainScreen extends StatelessWidget {
                   );
                 }
               },
-              onDownloadAlbum: () {},
+              onPurchaseAlbum: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      PaymentDetailScreen(album: viewModel.selectedAlbum!),
+                ),
+              ),
               onToggleDownload: viewModel.toggleDownload,
               onToggleFavorite: viewModel.toggleFavorite,
               onAddToPlaylist: (track) {
@@ -417,6 +430,7 @@ class MainScreen extends StatelessWidget {
                 );
               },
               onShare: (track) => showShareDialog(context, track),
+              isTrackLocked: viewModel.isTrackPremium,
             )
           : AlbumsScreen(
               albums: viewModel.filteredAlbums,

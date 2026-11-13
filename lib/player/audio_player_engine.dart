@@ -76,6 +76,9 @@ class AudioPlayerEngine extends ChangeNotifier {
   bool requireLogin = false;
   VoidCallback? onBlockedPlay;
 
+  bool Function(TrackEntity track)? isTrackBlocked;
+  VoidCallback? onBlockedPremiumPlay;
+
   PlayerStateData get playerState => _playerState;
 
   Timer? _synthTimer;
@@ -132,6 +135,10 @@ class AudioPlayerEngine extends ChangeNotifier {
     // Paywall: guests must log in (free 2y) before streaming.
     if (requireLogin) {
       onBlockedPlay?.call();
+      return;
+    }
+    if (isTrackBlocked?.call(track) ?? false) {
+      onBlockedPremiumPlay?.call();
       return;
     }
     final activeQueue = queue ?? [track];

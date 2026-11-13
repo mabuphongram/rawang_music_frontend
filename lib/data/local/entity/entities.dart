@@ -113,6 +113,7 @@ class AlbumEntity {
   final String coverImage; // relative Minio path, e.g. albums/abc/cover.png
   final int releaseYear;
   final String description;
+  final bool isPremium;
   final int trackCount;
 
   AlbumEntity({
@@ -123,10 +124,12 @@ class AlbumEntity {
     required this.coverImage,
     required this.releaseYear,
     required this.description,
+    this.isPremium = false,
     required this.trackCount,
   });
 
   factory AlbumEntity.fromMap(Map<String, dynamic> map) {
+    final rawPremium = map['isPremium'];
     return AlbumEntity(
       id: map['id'],
       title: map['title'],
@@ -135,6 +138,11 @@ class AlbumEntity {
       coverImage: map['coverImage'] ?? map['coverResName'] ?? '',
       releaseYear: map['releaseYear'],
       description: map['description'],
+      isPremium:
+          rawPremium == true ||
+          rawPremium == 1 ||
+          rawPremium == '1' ||
+          rawPremium == 'true',
       trackCount: map['trackCount'],
     );
   }
@@ -148,6 +156,7 @@ class AlbumEntity {
       'coverImage': coverImage,
       'releaseYear': releaseYear,
       'description': description,
+      'isPremium': isPremium ? 1 : 0,
       'trackCount': trackCount,
     };
   }
