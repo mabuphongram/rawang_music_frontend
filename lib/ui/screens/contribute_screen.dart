@@ -2,6 +2,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:rawang_melodies/data/remote/api_service.dart';
+import 'package:rawang_melodies/ui/components/auth_background.dart';
+import 'package:rawang_melodies/ui/components/glass_auth.dart';
 import 'package:rawang_melodies/viewmodels/auth_view_model.dart';
 
 /// Community song submission. Uploads MP3 audio (max 15 MB) + optional
@@ -40,7 +42,8 @@ class _ContributeScreenState extends State<ContributeScreen> {
 
   int get _durationSeconds => _hours * 3600 + _minutes * 60 + _seconds;
 
-  String _formatBytes(int bytes) => '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  String _formatBytes(int bytes) =>
+      '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 
   String _describeFile(PlatformFile file) {
     final size = file.lengthSync();
@@ -60,8 +63,10 @@ class _ContributeScreenState extends State<ContributeScreen> {
     }
     final size = file.lengthSync() ?? await file.length();
     if (size > ApiService.maxContributionFileBytes) {
-      setState(() => _fileError =
-          'File too large (${_formatBytes(size)}). Max is 15 MB.');
+      setState(
+        () => _fileError =
+            'File too large (${_formatBytes(size)}). Max is 15 MB.',
+      );
       return;
     }
     if (file.path == null) {
@@ -119,57 +124,42 @@ class _ContributeScreenState extends State<ContributeScreen> {
     final user = context.watch<AuthViewModel>().currentUser;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Contribute Song')),
-      body: user == null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.lock_outline, size: 48),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Please log in first.\nContributions are attributed to your account.',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Back'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : _submitted
-              ? _buildSuccess(theme, user.name)
-              : _buildForm(theme, user.name),
-    );
-  }
-
-  Widget _buildSuccess(ThemeData theme, String contributorName) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+      backgroundColor: Colors.transparent,
+      body: AuthBackground(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.check_circle, size: 64, color: theme.colorScheme.primary),
-            const SizedBox(height: 12),
-            const Text(
-              'Sent for review!',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 16, 0),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  ),
+                  const SizedBox(width: 2),
+                  const Expanded(
+                    child: Text(
+                      'Mvkún Hap Lv́m',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Thanks $contributorName. An admin will preview your song and add it to the catalogue if approved.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Done'),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                child: user == null
+                    ? _buildLoginRequired(theme)
+                    : _submitted
+                    ? _buildSuccess(theme, user.name)
+                    : _buildForm(theme, user.name),
+              ),
             ),
           ],
         ),
@@ -177,46 +167,170 @@ class _ContributeScreenState extends State<ContributeScreen> {
     );
   }
 
+  Widget _buildLoginRequired(ThemeData theme) {
+    return GlassCard(
+      child: Column(
+        children: [
+          const Icon(Icons.lock_outline, size: 48, color: Colors.white),
+          const SizedBox(height: 12),
+          const Text(
+            'Please log in first.\nContributions are attributed to your account.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Back'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuccess(ThemeData theme, String contributorName) {
+    return GlassCard(
+      child: Column(
+        children: [
+          Icon(Icons.check_circle, size: 64, color: theme.colorScheme.primary),
+          const SizedBox(height: 12),
+          const Text(
+            'Sent for review!',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Thanks $contributorName. An admin will preview your song and add it to the catalogue if approved.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildForm(ThemeData theme, String contributorName) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+    return GlassCard(
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const Text(
+              '* Nàyv́ng vl we vmv́nglv́m dv́nshì we mvkúnshácèrì èhaplúngò!',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              '* Mvkún àngshv́r ínìnø mvkún àngkàng gǿ sv̀ng vkv́ng røtdángí wa èhaplúngò!',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _titleCtrl,
-              decoration: const InputDecoration(labelText: 'Song Title *'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              style: glassTextStyle,
+              decoration: glassInput(
+                label: 'Song Title *',
+                prefix: Icons.music_note,
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _artistCtrl,
-              decoration: const InputDecoration(labelText: 'Singer / Artist Name *'),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+              style: glassTextStyle,
+              decoration: glassInput(
+                label: 'Singer / Artist Name *',
+                prefix: Icons.person,
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _composerCtrl,
-              decoration: const InputDecoration(labelText: 'Composer Name (optional)'),
+              style: glassTextStyle,
+              decoration: glassInput(
+                label: 'Composer Name (optional)',
+                prefix: Icons.edit,
+              ),
             ),
             const SizedBox(height: 16),
-            const Text('Duration (HH : MM : SS) *', style: TextStyle(fontWeight: FontWeight.w600)),
+            const Text(
+              'Duration (HH : MM : SS) *',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             const SizedBox(height: 8),
             Row(
               children: [
-                Expanded(child: _durationDropdown('HH', _hours, 0, 5, (v) => setState(() => _hours = v))),
+                Expanded(
+                  child: _durationDropdown(
+                    'HH',
+                    _hours,
+                    0,
+                    5,
+                    (v) => setState(() => _hours = v),
+                  ),
+                ),
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(':', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  child: Text(
+                    ':',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
-                Expanded(child: _durationDropdown('MM', _minutes, 0, 59, (v) => setState(() => _minutes = v))),
+                Expanded(
+                  child: _durationDropdown(
+                    'MM',
+                    _minutes,
+                    0,
+                    59,
+                    (v) => setState(() => _minutes = v),
+                  ),
+                ),
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(':', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  child: Text(
+                    ':',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
-                Expanded(child: _durationDropdown('SS', _seconds, 0, 59, (v) => setState(() => _seconds = v))),
+                Expanded(
+                  child: _durationDropdown(
+                    'SS',
+                    _seconds,
+                    0,
+                    59,
+                    (v) => setState(() => _seconds = v),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -235,24 +349,36 @@ class _ContributeScreenState extends State<ContributeScreen> {
             ),
             if (_fileError != null) ...[
               const SizedBox(height: 8),
-              Text(_fileError!, style: TextStyle(color: theme.colorScheme.error)),
+              Text(
+                _fileError!,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
             ],
             const SizedBox(height: 16),
             Row(
               children: [
-                const Icon(Icons.person, size: 16),
+                const Icon(Icons.person, size: 16, color: Colors.white70),
                 const SizedBox(width: 6),
-                Text('Uploading as $contributorName',
-                    style: TextStyle(color: theme.colorScheme.onSurface.withValues(alpha: 0.7))),
+                Expanded(
+                  child: Text(
+                    'Uploading as $contributorName',
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
+              height: 48,
               child: ElevatedButton.icon(
                 onPressed: _submitting ? null : _submit,
                 icon: _submitting
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Icon(Icons.cloud_upload),
                 label: Text(_submitting ? 'Uploading...' : 'Submit for Review'),
               ),
@@ -263,11 +389,29 @@ class _ContributeScreenState extends State<ContributeScreen> {
     );
   }
 
-  Widget _durationDropdown(String label, int value, int min, int max, ValueChanged<int> onChanged) {
+  Widget _durationDropdown(
+    String label,
+    int value,
+    int min,
+    int max,
+    ValueChanged<int> onChanged,
+  ) {
     return DropdownButtonFormField<int>(
       initialValue: value,
-      decoration: InputDecoration(labelText: label),
-      items: [for (var i = min; i <= max; i++) DropdownMenuItem(value: i, child: Text(i.toString().padLeft(2, '0')))],
+      style: glassTextStyle,
+      dropdownColor: const Color(0xFF1E1E1E),
+      iconEnabledColor: Colors.white70,
+      decoration: glassInput(label: label),
+      items: [
+        for (var i = min; i <= max; i++)
+          DropdownMenuItem(
+            value: i,
+            child: Text(
+              i.toString().padLeft(2, '0'),
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+      ],
       onChanged: (v) {
         if (v != null) onChanged(v);
       },
@@ -282,17 +426,30 @@ class _ContributeScreenState extends State<ContributeScreen> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.4)),
-        borderRadius: BorderRadius.circular(8),
+        color: Colors.white.withValues(alpha: 0.08),
+        border: Border.all(color: Colors.white24),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: ListTile(
-        title: Text(label, style: const TextStyle(fontSize: 13)),
-        subtitle: file == null
-            ? const Text('No file chosen')
-            : Text(_describeFile(file)),
+        title: Text(
+          label,
+          style: const TextStyle(color: Colors.white, fontSize: 13),
+        ),
+        subtitle: Text(
+          file == null ? 'No file chosen' : _describeFile(file),
+          style: const TextStyle(color: Colors.white54, fontSize: 12),
+        ),
         trailing: file == null
-            ? IconButton(icon: const Icon(Icons.attach_file), onPressed: onPick)
-            : IconButton(icon: const Icon(Icons.clear), onPressed: onClear),
+            ? IconButton(
+                icon: const Icon(Icons.attach_file),
+                color: Colors.white70,
+                onPressed: onPick,
+              )
+            : IconButton(
+                icon: const Icon(Icons.clear),
+                color: Colors.white70,
+                onPressed: onClear,
+              ),
         onTap: onPick,
       ),
     );

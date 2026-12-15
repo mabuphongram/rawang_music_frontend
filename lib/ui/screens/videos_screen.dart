@@ -24,11 +24,13 @@ String _categoryOf(VideoEntity video) {
 class VideosScreen extends StatefulWidget {
   final List<VideoEntity> videos;
   final ValueChanged<VideoEntity> onPlayVideo;
+  final Future<void> Function() onRefresh;
 
   const VideosScreen({
     super.key,
     required this.videos,
     required this.onPlayVideo,
+    required this.onRefresh,
   });
 
   @override
@@ -61,50 +63,118 @@ class _VideosScreenState extends State<VideosScreen> {
               .toList();
     final tabs = ['All', ...categories];
 
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
-            child: Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(15),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF1DB954), Color(0xFF1ED760)],
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(15),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF1DB954), Color(0xFF1ED760)],
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.play_arrow_rounded,
+                      size: 30,
+                      color: Colors.black,
                     ),
                   ),
-                  child: const Icon(
-                    Icons.play_arrow_rounded,
-                    size: 30,
-                    color: Colors.black,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'MTV',
+                          style: TextStyle(
+                            fontSize: 26,
+                            height: 1,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.5,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Music videos and live sessions',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'MTV',
+                  if (widget.videos.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.08,
+                          ),
+                        ),
+                      ),
+                      child: Text(
+                        '${widget.videos.length} ${widget.videos.length == 1 ? 'video' : 'videos'}',
                         style: TextStyle(
-                          fontSize: 26,
-                          height: 1,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.5,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (widget.videos.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.ondemand_video_outlined,
+                        size: 54,
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'No videos yet',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Music videos and live sessions',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        'New MTV videos will appear here.',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
@@ -113,109 +183,45 @@ class _VideosScreenState extends State<VideosScreen> {
                     ],
                   ),
                 ),
-                if (widget.videos.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surface,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.08,
-                        ),
-                      ),
-                    ),
-                    child: Text(
-                      '${widget.videos.length} ${widget.videos.length == 1 ? 'video' : 'videos'}',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        if (widget.videos.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.ondemand_video_outlined,
-                      size: 54,
-                      color: theme.colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'No videos yet',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'New MTV videos will appear here.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+              ),
+            )
+          else ...[
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 34,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: tabs.length,
+                  separatorBuilder: (_, index) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final tab = tabs[index];
+                    return _CategoryTab(
+                      label: tab,
+                      selected: tab == selected,
+                      onTap: () => setState(() => _selectedCategory = tab),
+                    );
+                  },
                 ),
               ),
             ),
-          )
-        else ...[
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 34,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: Axis.horizontal,
-                itemCount: tabs.length,
-                separatorBuilder: (_, index) => const SizedBox(width: 8),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+              sliver: SliverList.separated(
+                itemCount: filtered.length,
+                separatorBuilder: (_, index) => const SizedBox(height: 14),
                 itemBuilder: (context, index) {
-                  final tab = tabs[index];
-                  return _CategoryTab(
-                    label: tab,
-                    selected: tab == selected,
-                    onTap: () => setState(() => _selectedCategory = tab),
+                  final video = filtered[index];
+                  return _VideoCard(
+                    video: video,
+                    onTap: () => widget.onPlayVideo(video),
                   );
                 },
               ),
             ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-            sliver: SliverList.separated(
-              itemCount: filtered.length,
-              separatorBuilder: (_, index) => const SizedBox(height: 14),
-              itemBuilder: (context, index) {
-                final video = filtered[index];
-                return _VideoCard(
-                  video: video,
-                  onTap: () => widget.onPlayVideo(video),
-                );
-              },
-            ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

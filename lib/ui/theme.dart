@@ -12,6 +12,12 @@ const goldAccent = Color(0xFF1ED760);
 const terracottaTertiary = Color(0xFF1DB954);
 const bambooGreen = Color(0xFF535353);
 
+// Lyrics-available badge (yellow).
+const lyricsAccent = Color(0xFFFDE047);
+const lyricsAccentContainerDark = Color(0xFF3D3200);
+const lyricsAccentContainerLight = Color(0xFFFFF3B0);
+const lyricsAccentOnContainerLight = Color(0xFF6B5200);
+
 const darkBackground = Color(0xFF000000);
 const darkSurface = Color(0xFF121212);
 const darkSurfaceVariant = Color(0xFF181818);

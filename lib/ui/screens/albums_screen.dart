@@ -7,9 +7,11 @@ class AlbumsScreen extends StatelessWidget {
   final List<TrackEntity> tracks;
   final String searchQuery;
   final String selectedOwnerFilter;
+  final bool Function(AlbumEntity) isAlbumPurchased;
   final void Function(String) onSearchQueryChange;
   final void Function(String) onOwnerFilterChange;
   final void Function(AlbumEntity) onSelectAlbum;
+  final Future<void> Function() onRefresh;
 
   const AlbumsScreen({
     super.key,
@@ -17,36 +19,22 @@ class AlbumsScreen extends StatelessWidget {
     required this.tracks,
     required this.searchQuery,
     required this.selectedOwnerFilter,
+    required this.isAlbumPurchased,
     required this.onSearchQueryChange,
     required this.onOwnerFilterChange,
     required this.onSelectAlbum,
+    required this.onRefresh,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 12),
-          Text(
-            "Albums & Collections",
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.onBackground,
-            ),
-          ),
-          Text(
-            "Categorized by Singers, Organizations, & Title Collections",
-            style: TextStyle(
-              fontSize: 12,
-              color: theme.colorScheme.onBackground.withOpacity(0.7),
-            ),
-          ),
           const SizedBox(height: 12),
           TextField(
             onChanged: onSearchQueryChange,
@@ -64,54 +52,99 @@ class AlbumsScreen extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _buildFilterChip(context, "All (${albums.length})", "ALL", null),
+                _buildFilterChip(
+                  context,
+                  "All (${albums.length})",
+                  "ALL",
+                  null,
+                ),
                 const SizedBox(width: 8),
-                _buildFilterChip(context, "Singers", OwnerType.singer.name, Icons.mic),
+                _buildFilterChip(
+                  context,
+                  "Singers",
+                  OwnerType.singer.name,
+                  Icons.mic,
+                ),
                 const SizedBox(width: 8),
-                _buildFilterChip(context, "Organizations", OwnerType.organization.name, Icons.corporate_fare),
+                _buildFilterChip(
+                  context,
+                  "Organizations",
+                  OwnerType.organization.name,
+                  Icons.corporate_fare,
+                ),
                 const SizedBox(width: 8),
-                _buildFilterChip(context, "Title Collections", OwnerType.anonymous.name, Icons.music_note),
+                _buildFilterChip(
+                  context,
+                  "Title Collections",
+                  OwnerType.anonymous.name,
+                  Icons.music_note,
+                ),
               ],
             ),
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: albums.isEmpty
-                ? Center(
-                    child: Text(
-                      "No albums found for this filter.",
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+            child: RefreshIndicator(
+              onRefresh: onRefresh,
+              child: albums.isEmpty
+                  ? LayoutBuilder(
+                      builder: (context, constraints) {
+                        return SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
+                            ),
+                            child: Center(
+                              child: Text(
+                                "No albums found for this filter.",
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  : GridView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.only(bottom: 90),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.70,
+                          ),
+                      itemCount: albums.length,
+                      itemBuilder: (context, index) {
+                        final album = albums[index];
+                        final count = tracks
+                            .where((t) => t.albumIds.contains(album.id))
+                            .length;
+                        return AlbumCard(
+                          album: album,
+                          trackCount: count,
+                          isPurchased: isAlbumPurchased(album),
+                          onClick: () => onSelectAlbum(album),
+                        );
+                      },
                     ),
-                  )
-                : GridView.builder(
-                    padding: const EdgeInsets.only(bottom: 90),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 0.70,
-                    ),
-                    itemCount: albums.length,
-                    itemBuilder: (context, index) {
-                      final album = albums[index];
-                      final count = tracks.where((t) => t.albumIds.contains(album.id)).length;
-                      return AlbumCard(
-                        album: album,
-                        trackCount: count,
-                        onClick: () => onSelectAlbum(album),
-                      );
-                    },
-                  ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildFilterChip(BuildContext context, String label, String filter, IconData? icon) {
+  Widget _buildFilterChip(
+    BuildContext context,
+    String label,
+    String filter,
+    IconData? icon,
+  ) {
     final theme = Theme.of(context);
     final bool isSelected = selectedOwnerFilter == filter;
     return ChoiceChip(
@@ -122,7 +155,9 @@ class AlbumsScreen extends StatelessWidget {
             Icon(
               icon,
               size: 16,
-              color: isSelected ? Colors.black : theme.colorScheme.onSurfaceVariant,
+              color: isSelected
+                  ? Colors.black
+                  : theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 4),
           ],

@@ -8,6 +8,7 @@ class AlbumCard extends StatelessWidget {
   final VoidCallback onClick;
   final double? width;
   final int? trackCount; // optional override; falls back to album.trackCount
+  final bool isPurchased;
 
   const AlbumCard({
     super.key,
@@ -15,6 +16,7 @@ class AlbumCard extends StatelessWidget {
     required this.onClick,
     this.width,
     this.trackCount,
+    this.isPurchased = false,
   });
 
   @override
@@ -103,6 +105,7 @@ class AlbumCard extends StatelessWidget {
                       left: 8,
                       child: AlbumTierBadge(
                         isPremium: album.isPremium,
+                        isPurchased: isPurchased,
                         compact: true,
                       ),
                     ),
@@ -176,17 +179,22 @@ class AlbumCard extends StatelessWidget {
 
 class AlbumTierBadge extends StatelessWidget {
   final bool isPremium;
+  final bool isPurchased;
   final bool compact;
 
   const AlbumTierBadge({
     super.key,
     required this.isPremium,
+    this.isPurchased = false,
     this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = isPremium
+    final purchased = isPremium && isPurchased;
+    final color = purchased
+        ? const Color(0xFF3ECF8E)
+        : isPremium
         ? const Color(0xFFF5A623)
         : Theme.of(context).colorScheme.primary;
     return Container(
@@ -203,13 +211,21 @@ class AlbumTierBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            isPremium ? Icons.workspace_premium : Icons.lock_open,
+            purchased
+                ? Icons.check_circle
+                : isPremium
+                ? Icons.workspace_premium
+                : Icons.lock_open,
             size: compact ? 10 : 12,
             color: color,
           ),
           const SizedBox(width: 3),
           Text(
-            isPremium ? 'PREMIUM' : 'FREE',
+            purchased
+                ? 'PURCHASED'
+                : isPremium
+                ? 'PREMIUM'
+                : 'FREE',
             style: TextStyle(
               fontSize: compact ? 8 : 9,
               fontWeight: FontWeight.w800,

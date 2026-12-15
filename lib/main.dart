@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,9 +8,9 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/player/audio_player_engine.dart';
+import 'package:rawang_melodies/services/background_audio_handler.dart';
 import 'package:rawang_melodies/services/push_notification_service.dart';
 import 'package:rawang_melodies/ui/app_feedback.dart';
-import 'package:rawang_melodies/ui/components/dialogs.dart';
 import 'package:rawang_melodies/ui/components/full_screen_player_modal.dart';
 import 'package:rawang_melodies/ui/components/mini_player_bar.dart';
 import 'package:rawang_melodies/ui/screens/album_detail_screen.dart';
@@ -37,6 +38,28 @@ void main() async {
   await dotenv.load(fileName: '.env');
 
   if (defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      await AudioService.init(
+        builder: () => BackgroundAudioHandler.instance,
+        config: const AudioServiceConfig(
+          androidNotificationChannelId:
+              'com.example.rawang_melodies.audio.playback',
+          androidNotificationChannelName: 'Music playback',
+          androidNotificationChannelDescription:
+              'Rvwang Melodies playback controls and track info',
+          androidNotificationIcon: 'drawable/ic_notification',
+          androidNotificationOngoing: false,
+          androidStopForegroundOnPause: false,
+          androidShowNotificationBadge: false,
+          notificationColor: Color(0xFF3ECF8E),
+          artDownscaleWidth: 512,
+          artDownscaleHeight: 512,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Audio service initialization failed: $e');
+    }
+
     try {
       await Firebase.initializeApp();
       PushNotificationService.registerBackgroundHandler();
@@ -76,7 +99,7 @@ class RawangMusicApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Rawang Melodies',
+      title: 'Rvwang Melodies',
       navigatorKey: AppFeedback.navigatorKey,
       scaffoldMessengerKey: AppFeedback.scaffoldMessengerKey,
       theme: AppTheme.lightTheme,
@@ -87,8 +110,46 @@ class RawangMusicApp extends StatelessWidget {
   }
 }
 
-class MainScreen extends StatelessWidget {
+class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
+
+  @override
+  State<MainScreen> createState() => _MainScreenState();
+}
+
+class _MainScreenState extends State<MainScreen> {
+  late final MusicViewModel _musicViewModel;
+  late final AuthViewModel _authViewModel;
+  late final AppLifecycleListener _lifecycleListener;
+  bool _isSearchOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _musicViewModel = context.read<MusicViewModel>();
+    _authViewModel = context.read<AuthViewModel>();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () {
+        unawaited(_authViewModel.refreshCurrentUser());
+        unawaited(_musicViewModel.refreshFromServer());
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([
+      _musicViewModel.refreshFromServer(force: true),
+      _authViewModel.refreshCurrentUser(),
+    ]);
+    if (!mounted || _musicViewModel.syncError == null) return;
+    AppFeedback.showSnack('Could not refresh. Check your connection.');
+  }
 
   void _showLoginPrompt(BuildContext context) {
     showDialog(
@@ -96,7 +157,7 @@ class MainScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('Login required'),
         content: const Text(
-          'Streaming needs a free account (3 years free). Log in or register to keep listening.',
+          'Streaming needs a free account. Log in or register, then buy any premium album once to keep it permanently.',
         ),
         actions: [
           TextButton(
@@ -109,7 +170,10 @@ class MainScreen extends StatelessWidget {
               Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => LoginScreen(
-                    onLoginSuccess: () => Navigator.of(context).pop(),
+                    onLoginSuccess: () {
+                      _musicViewModel.selectTab(AppTab.home);
+                      Navigator.of(context).pop();
+                    },
                     onGuest: () => Navigator.of(context).pop(),
                   ),
                 ),
@@ -122,10 +186,8 @@ class MainScreen extends StatelessWidget {
     );
   }
 
-  void _openSearch(BuildContext context) {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const SearchScreen()));
+  void _openSearch() {
+    setState(() => _isSearchOpen = true);
   }
 
   void _openProfile(BuildContext context) {
@@ -151,136 +213,169 @@ class MainScreen extends StatelessWidget {
     engine.onBlockedPlay = () => _showLoginPrompt(context);
 
     final user = authViewModel.currentUser;
+    final chatSenderName = (user?.name.trim().isNotEmpty ?? false)
+        ? user!.name.trim()
+        : 'Rawang Music Lover';
+    final unreadChatCount = chatViewModel.unreadCountFor(chatSenderName);
     musicViewModel.updatePresenceIdentity(user);
-    final inGrace =
-        user != null && !user.isSubscriptionActive && user.inGracePeriod;
+    musicViewModel.updatePurchasedAlbumIds(user?.purchasedAlbumIds ?? const []);
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (inGrace)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade700,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  'Your access has expired — contact support within ${UserEntity.graceDays - user!.daysOverdue} day(s) to keep listening.',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  textAlign: TextAlign.center,
+    return PopScope(
+      canPop: !_isSearchOpen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _isSearchOpen) {
+          setState(() => _isSearchOpen = false);
+        }
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: Stack(
+                  children: [
+                    IndexedStack(
+                      index: musicViewModel.currentTab.index,
+                      children: _buildAllScreens(
+                        context,
+                        musicViewModel,
+                        chatViewModel,
+                        user,
+                        chatSenderName,
+                      ),
+                    ),
+                    if (_isSearchOpen)
+                      Positioned.fill(
+                        child: SearchScreen(
+                          onClose: () => setState(() => _isSearchOpen = false),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            Expanded(
-              child: IndexedStack(
-                index: musicViewModel.currentTab.index,
-                children: _buildAllScreens(
-                  context,
-                  musicViewModel,
-                  chatViewModel,
-                  user,
-                ),
-              ),
-            ),
-            Consumer<AudioPlayerEngine>(
-              builder: (context, player, child) {
-                final state = player.playerState;
-                final track = state.currentTrack;
-                if (track == null) return const SizedBox.shrink();
+              Consumer<AudioPlayerEngine>(
+                builder: (context, player, child) {
+                  final state = player.playerState;
+                  final track = state.currentTrack;
+                  if (track == null) return const SizedBox.shrink();
 
-                String? coverImage;
-                for (final album in musicViewModel.albums) {
-                  if (album.id == track.albumId) {
-                    coverImage = album.coverImage;
-                    break;
+                  String? coverImage;
+                  for (final album in musicViewModel.albums) {
+                    if (album.id == track.albumId) {
+                      coverImage = album.coverImage;
+                      break;
+                    }
                   }
-                }
 
-                return MiniPlayerBar(
-                  playerState: state,
-                  albumCoverImage: coverImage,
-                  onTogglePlayPause: player.togglePlayPause,
-                  onNext: player.playNext,
-                  onExpandPlayer: () {
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (context) {
-                        return Consumer<AudioPlayerEngine>(
-                          builder: (context, player, child) {
-                            final state = player.playerState;
-                            final track = state.currentTrack;
-                            String? coverImage;
-                            if (track != null) {
-                              for (final album in musicViewModel.albums) {
-                                if (album.id == track.albumId) {
-                                  coverImage = album.coverImage;
-                                  break;
+                  return MiniPlayerBar(
+                    playerState: state,
+                    albumCoverImage: coverImage,
+                    onTogglePlayPause: player.togglePlayPause,
+                    onNext: player.playNext,
+                    onDismiss: player.stopPlayback,
+                    onExpandPlayer: () {
+                      showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        backgroundColor: Colors.transparent,
+                        builder: (context) {
+                          return Consumer<AudioPlayerEngine>(
+                            builder: (context, player, child) {
+                              final state = player.playerState;
+                              final track = state.currentTrack;
+                              final albumsById = {
+                                for (final album in musicViewModel.albums)
+                                  album.id: album,
+                              };
+                              String? coverImage;
+                              if (track != null) {
+                                for (final album in musicViewModel.albums) {
+                                  if (album.id == track.albumId) {
+                                    coverImage = album.coverImage;
+                                    break;
+                                  }
                                 }
                               }
-                            }
 
-                            return FullScreenPlayerModal(
-                              playerState: state,
-                              albumCoverImage: coverImage,
-                              onDismiss: () => Navigator.pop(context),
-                              onTogglePlayPause: player.togglePlayPause,
-                              onNext: player.playNext,
-                              onPrevious: player.playPrevious,
-                              onSeekTo: player.seekTo,
-                              onSeekRelative: player.seekRelative,
-                              onToggleLoop: player.toggleLoop,
-                              onToggleShuffle: player.toggleShuffle,
-                              onToggleDownload: track == null
-                                  ? () {}
-                                  : () => musicViewModel.toggleDownload(track),
-                              onToggleFavorite: track == null
-                                  ? () {}
-                                  : () => musicViewModel.toggleFavorite(track),
-                              onToggleKaraokeMode:
-                                  musicViewModel.toggleKaraokeMode,
-                            );
-                          },
-                        );
-                      },
-                    );
-                  },
-                );
-              },
+                              final coverImages = <String>[];
+                              if (track != null) {
+                                final seenCovers = <String>{};
+                                for (final albumId in track.albumIds) {
+                                  final cover =
+                                      albumsById[albumId]?.coverImage.trim() ??
+                                      '';
+                                  if (cover.isNotEmpty &&
+                                      seenCovers.add(cover)) {
+                                    coverImages.add(cover);
+                                  }
+                                }
+                                final primaryCover = coverImage?.trim() ?? '';
+                                if (coverImages.isEmpty &&
+                                    primaryCover.isNotEmpty) {
+                                  coverImages.add(primaryCover);
+                                }
+                              }
+
+                              return FullScreenPlayerModal(
+                                playerState: state,
+                                albumCoverImages: coverImages,
+                                onDismiss: () => Navigator.pop(context),
+                                onTogglePlayPause: player.togglePlayPause,
+                                onNext: player.playNext,
+                                onPrevious: player.playPrevious,
+                                onSeekTo: player.seekTo,
+                                onSeekRelative: player.seekRelative,
+                                onToggleLoop: player.toggleLoop,
+                                onToggleShuffle: player.toggleShuffle,
+                                onToggleKaraokeMode:
+                                    musicViewModel.toggleKaraokeMode,
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: musicViewModel.currentTab.index,
+          onDestinationSelected: (index) {
+            if (_isSearchOpen) setState(() => _isSearchOpen = false);
+            final tab = AppTab.values[index];
+            chatViewModel.setChatVisible(tab == AppTab.chat);
+            musicViewModel.selectTab(tab);
+          },
+          destinations: [
+            const NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
+            const NavigationDestination(
+              icon: Icon(Icons.album),
+              label: 'Albums',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.play_circle_outline),
+              selectedIcon: Icon(Icons.play_circle),
+              label: 'Videos',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.offline_pin),
+              label: 'Offline',
+            ),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: unreadChatCount > 0,
+                backgroundColor: Colors.red,
+                textColor: Colors.white,
+                label: Text(unreadChatCount > 99 ? '99+' : '$unreadChatCount'),
+                child: const Icon(Icons.chat),
+              ),
+              label: 'Chat',
             ),
           ],
         ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: musicViewModel.currentTab.index,
-        onDestinationSelected: (index) {
-          musicViewModel.selectTab(AppTab.values[index]);
-        },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.album), label: 'Albums'),
-          NavigationDestination(
-            icon: Icon(Icons.play_circle_outline),
-            selectedIcon: Icon(Icons.play_circle),
-            label: 'Videos',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.offline_pin),
-            label: 'Offline',
-          ),
-          NavigationDestination(icon: Icon(Icons.chat), label: 'Chat'),
-        ],
       ),
     );
   }
@@ -290,29 +385,25 @@ class MainScreen extends StatelessWidget {
     MusicViewModel viewModel,
     ChatViewModel chatViewModel,
     UserEntity? user,
+    String chatSenderName,
   ) {
     return [
       // AppTab.home (index 0)
       viewModel.homeSelectedAlbum != null
           ? AlbumDetailScreen(
               album: viewModel.homeSelectedAlbum!,
-              tracks: viewModel.tracks
-                  .where(
-                    (t) => t.albumIds.contains(viewModel.homeSelectedAlbum!.id),
-                  )
-                  .toList(),
+              tracks: viewModel.tracksForAlbum(viewModel.homeSelectedAlbum!),
+              owners: viewModel.owners,
               currentPlayingTrackId:
                   viewModel.playerEngine.playerState.currentTrack?.id,
               onBack: () => viewModel.selectHomeAlbum(null),
+              onRefresh: _refresh,
               onPlayTrack: (track, ctx) =>
                   viewModel.playTrack(track, playlistContext: ctx),
               onPlayAll: () {
-                final albumTracks = viewModel.tracks
-                    .where(
-                      (t) =>
-                          t.albumIds.contains(viewModel.homeSelectedAlbum!.id),
-                    )
-                    .toList();
+                final albumTracks = viewModel.tracksForAlbum(
+                  viewModel.homeSelectedAlbum!,
+                );
                 if (albumTracks.isNotEmpty) {
                   viewModel.playTrack(
                     albumTracks.first,
@@ -328,20 +419,15 @@ class MainScreen extends StatelessWidget {
               ),
               onToggleDownload: viewModel.toggleDownload,
               onToggleFavorite: viewModel.toggleFavorite,
-              onAddToPlaylist: (track) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Playlists removed - use Favorites (heart)'),
-                  ),
-                );
-              },
-              onShare: (track) => showShareDialog(context, track),
-              isTrackLocked: viewModel.isTrackPremium,
+              isTrackLocked: viewModel.isTrackLocked,
+              isAlbumUnlocked: viewModel.isAlbumUnlocked(
+                viewModel.homeSelectedAlbum!,
+              ),
             )
           : HomeScreen(
               albums: viewModel.albums,
               tracks: viewModel.tracks,
-              popularTracks: viewModel.popularTracks,
+              isAlbumPurchased: viewModel.isAlbumPurchased,
               owners: viewModel.owners,
               heroSlides: viewModel.heroSlides,
               videos: viewModel.videos,
@@ -362,15 +448,8 @@ class MainScreen extends StatelessWidget {
                   viewModel.playTrack(track, playlistContext: ctx),
               onToggleDownload: viewModel.toggleDownload,
               onToggleFavorite: viewModel.toggleFavorite,
-              onAddToPlaylist: (track) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Playlists removed - use Favorites (heart)'),
-                  ),
-                );
-              },
-              onShare: (track) => showShareDialog(context, track),
               onlineCount: viewModel.onlineCount,
+              onlineNames: viewModel.onlineNames,
               onOpenAddSongDialog: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const ContributeScreen()),
@@ -391,7 +470,9 @@ class MainScreen extends StatelessWidget {
                   ),
                 );
               },
-              onOpenSearch: () => _openSearch(context),
+              onSeeAllAlbums: () => viewModel.selectTab(AppTab.albums),
+              onOpenSearch: _openSearch,
+              onRefresh: _refresh,
               user: user,
               onOpenProfile: () => _openProfile(context),
             ),
@@ -401,9 +482,11 @@ class MainScreen extends StatelessWidget {
           ? AlbumDetailScreen(
               album: viewModel.selectedAlbum!,
               tracks: viewModel.currentAlbumTracks,
+              owners: viewModel.owners,
               currentPlayingTrackId:
                   viewModel.playerEngine.playerState.currentTrack?.id,
               onBack: () => viewModel.selectAlbum(null),
+              onRefresh: _refresh,
               onPlayTrack: (track, ctx) =>
                   viewModel.playTrack(track, playlistContext: ctx),
               onPlayAll: () {
@@ -422,29 +505,27 @@ class MainScreen extends StatelessWidget {
               ),
               onToggleDownload: viewModel.toggleDownload,
               onToggleFavorite: viewModel.toggleFavorite,
-              onAddToPlaylist: (track) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Playlists removed - use Favorites (heart)'),
-                  ),
-                );
-              },
-              onShare: (track) => showShareDialog(context, track),
-              isTrackLocked: viewModel.isTrackPremium,
+              isTrackLocked: viewModel.isTrackLocked,
+              isAlbumUnlocked: viewModel.isAlbumUnlocked(
+                viewModel.selectedAlbum!,
+              ),
             )
           : AlbumsScreen(
               albums: viewModel.filteredAlbums,
               tracks: viewModel.tracks,
               searchQuery: viewModel.searchQuery,
               selectedOwnerFilter: viewModel.selectedOwnerFilter,
+              isAlbumPurchased: viewModel.isAlbumPurchased,
               onSearchQueryChange: viewModel.updateSearchQuery,
               onOwnerFilterChange: viewModel.setOwnerFilter,
               onSelectAlbum: viewModel.selectAlbum,
+              onRefresh: _refresh,
             ),
 
       // AppTab.videos (index 2)
       VideosScreen(
         videos: viewModel.videos,
+        onRefresh: _refresh,
         onPlayVideo: (video) {
           viewModel.playerEngine.pausePlayback();
           Navigator.of(context).push(
@@ -453,22 +534,24 @@ class MainScreen extends StatelessWidget {
         },
       ),
 
-      // AppTab.offline (index 3) - Favorites + Downloaded fused, playlists discarded
+      // AppTab.offline (index 3) - Favorites + Downloaded fused
       OfflineScreen(
         downloadedTracks: viewModel.downloadedTracks,
         favoriteTracks: viewModel.favoriteTracks,
         currentPlayingTrackId:
             viewModel.playerEngine.playerState.currentTrack?.id,
+        onRefresh: _refresh,
         onPlayTrack: (track, ctx) =>
             viewModel.playTrack(track, playlistContext: ctx),
         onToggleDownload: viewModel.toggleDownload,
         onToggleFavorite: viewModel.toggleFavorite,
-        onShare: (track) => showShareDialog(context, track),
       ),
 
       // AppTab.chat (index 4)
       CommunityChatScreen(
         messages: chatViewModel.messages,
+        senderName: chatSenderName,
+        isActive: viewModel.currentTab == AppTab.chat,
         onSendMessage: chatViewModel.sendMessage,
         onLoadMore: chatViewModel.loadMoreMessages,
       ),

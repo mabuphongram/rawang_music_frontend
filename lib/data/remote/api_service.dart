@@ -5,10 +5,24 @@ import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/data/remote/auth_service.dart';
 
 class ApiService {
-  static String get baseUrl => dotenv.env['API_BASE_URL'] ?? 'http://192.168.90.31:5000/api';
+  static String get baseUrl =>
+      dotenv.env['API_BASE_URL'] ?? 'http://192.168.90.31:5000/api';
+
+  /// Socket.IO connects to the API host without the /api prefix. Some Dart
+  /// socket clients turn a portless URL into ":0", so force the default port.
+  static String get socketBaseUrl {
+    final raw = baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.host.isEmpty) return raw;
+    final port = uri.hasPort && uri.port > 0
+        ? uri.port
+        : (uri.scheme == 'https' ? 443 : 80);
+    final path = uri.path == '/' ? '' : uri.path;
+    return '${uri.scheme}://${uri.host}:$port$path';
+  }
 
   // ─────────────────────────────────────────────
-  // URL resolver — prepends MINIO_PREFIX and URL-encodes the result.
+  // URL resolver — prepends S3_PREFIX (Garage) and URL-encodes the result.
   // Handles: empty string, already-full URLs, relative paths with spaces.
   // ─────────────────────────────────────────────
   static String resolveMediaUrl(String rawPath) {
@@ -17,9 +31,13 @@ class ApiService {
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return trimmed;
     }
-    final prefix = dotenv.env['MINIO_PREFIX'] ?? '';
+    final configuredPrefix = dotenv.env['S3_PREFIX'] ?? '';
+    final prefix = configuredPrefix.trim();
     final clean = trimmed.startsWith('/') ? trimmed.substring(1) : trimmed;
-    final full = '$prefix$clean';
+    final normalizedPrefix = prefix.isEmpty
+        ? ''
+        : (prefix.endsWith('/') ? prefix : '$prefix/');
+    final full = '$normalizedPrefix$clean';
     // Uri.encodeFull keeps slashes intact but encodes spaces → %20, etc.
     return Uri.encodeFull(full);
   }
@@ -31,17 +49,29 @@ class ApiService {
     final results = <OwnerEntity>[];
     try {
       final responses = await Future.wait([
-        http.get(Uri.parse('$baseUrl/singers'), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5)),
-        http.get(Uri.parse('$baseUrl/organizations'), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5)),
+        http
+            .get(
+              Uri.parse('$baseUrl/singers'),
+              headers: AuthService.agentHeaders(),
+            )
+            .timeout(const Duration(seconds: 5)),
+        http
+            .get(
+              Uri.parse('$baseUrl/organizations'),
+              headers: AuthService.agentHeaders(),
+            )
+            .timeout(const Duration(seconds: 5)),
       ]);
 
       if (responses[0].statusCode == 200) {
         final List<dynamic> data = json.decode(responses[0].body);
-        for (final j in data) results.add(OwnerEntity.fromMap(j, ownerType: 'singer'));
+        for (final j in data)
+          results.add(OwnerEntity.fromMap(j, ownerType: 'singer'));
       }
       if (responses[1].statusCode == 200) {
         final List<dynamic> data = json.decode(responses[1].body);
-        for (final j in data) results.add(OwnerEntity.fromMap(j, ownerType: 'organization'));
+        for (final j in data)
+          results.add(OwnerEntity.fromMap(j, ownerType: 'organization'));
       }
     } catch (e) {
       print('Error fetching owners: $e');
@@ -52,9 +82,14 @@ class ApiService {
   // ─────────────────────────────────────────────
   // Albums
   // ─────────────────────────────────────────────
-  static Future<List<AlbumEntity>> fetchAlbums() async {
+  static Future<List<AlbumEntity>?> fetchAlbumsOrNull() async {
     try {
-      final response = await http.get(Uri.parse('$baseUrl/albums'), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/albums?isPublished=true'),
+            headers: AuthService.agentHeaders(),
+          )
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
         return data.map((j) => AlbumEntity.fromMap(j)).toList();
@@ -62,7 +97,11 @@ class ApiService {
     } catch (e) {
       print('Error fetching albums: $e');
     }
-    return [];
+    return null;
+  }
+
+  static Future<List<AlbumEntity>> fetchAlbums() async {
+    return await fetchAlbumsOrNull() ?? [];
   }
 
   // ─────────────────────────────────────────────
@@ -70,7 +109,12 @@ class ApiService {
   // ─────────────────────────────────────────────
   static Future<List<TrackEntity>> fetchTracks() async {
     try {
-      final response = await http.get(Uri.parse('$baseUrl/tracks'), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/tracks'),
+            headers: AuthService.agentHeaders(),
+          )
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
         return data.map((j) => TrackEntity.fromMap(j)).toList();
@@ -83,7 +127,12 @@ class ApiService {
 
   static Future<List<TrackEntity>> fetchPopularTracks() async {
     try {
-      final response = await http.get(Uri.parse('$baseUrl/tracks/popular'), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/tracks/popular'),
+            headers: AuthService.agentHeaders(),
+          )
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
         return data.map((j) => TrackEntity.fromMap(j)).toList();
@@ -95,41 +144,16 @@ class ApiService {
   }
 
   // ─────────────────────────────────────────────
-  // Playlists
-  // ─────────────────────────────────────────────
-  static Future<List<PlaylistEntity>> fetchPlaylists() async {
-    try {
-      final response = await http.get(Uri.parse('$baseUrl/playlists'), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5));
-      if (response.statusCode == 200) {
-        final List<dynamic> data = json.decode(response.body);
-        return data.map((j) => PlaylistEntity.fromMap(j)).toList();
-      }
-    } catch (e) {
-      print('Error fetching playlists: $e');
-    }
-    return [];
-  }
-
-  /// Returns raw JSON maps so the sync layer can read trackIds.
-  static Future<List<Map<String, dynamic>>> fetchPlaylistsRaw() async {
-    try {
-      final response = await http.get(Uri.parse('$baseUrl/playlists'), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5));
-      if (response.statusCode == 200) {
-        final List<dynamic> data = json.decode(response.body);
-        return data.cast<Map<String, dynamic>>();
-      }
-    } catch (e) {
-      print('Error fetching playlists raw: $e');
-    }
-    return [];
-  }
-
-  // ─────────────────────────────────────────────
   // Hero slides (home 16:9 carousel)
   // ─────────────────────────────────────────────
-  static Future<List<HeroSlideEntity>> fetchHeroSlides() async {
+  static Future<List<HeroSlideEntity>?> fetchHeroSlidesOrNull() async {
     try {
-      final response = await http.get(Uri.parse('$baseUrl/hero-slides?isActive=true'), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/hero-slides?isActive=true'),
+            headers: AuthService.agentHeaders(),
+          )
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
         return data.map((j) => HeroSlideEntity.fromMap(j)).toList();
@@ -137,7 +161,11 @@ class ApiService {
     } catch (e) {
       print('Error fetching hero slides: $e');
     }
-    return [];
+    return null;
+  }
+
+  static Future<List<HeroSlideEntity>> fetchHeroSlides() async {
+    return await fetchHeroSlidesOrNull() ?? [];
   }
 
   // ─────────────────────────────────────────────
@@ -145,7 +173,12 @@ class ApiService {
   // ─────────────────────────────────────────────
   static Future<List<VideoEntity>> fetchVideos() async {
     try {
-      final response = await http.get(Uri.parse('$baseUrl/videos?isPublished=true'), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/videos?isPublished=true'),
+            headers: AuthService.agentHeaders(),
+          )
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
         return data.map((j) => VideoEntity.fromMap(j)).toList();
@@ -159,13 +192,18 @@ class ApiService {
   // ─────────────────────────────────────────────
   // Chat messages
   // ─────────────────────────────────────────────
-  static Future<List<ChatMessageEntity>> fetchChatMessages({int? beforeTimestamp, int limit = 20}) async {
+  static Future<List<ChatMessageEntity>> fetchChatMessages({
+    int? beforeTimestamp,
+    int limit = 20,
+  }) async {
     try {
       String url = '$baseUrl/chat/messages?limit=$limit';
       if (beforeTimestamp != null) {
         url += '&before=$beforeTimestamp';
       }
-      final response = await http.get(Uri.parse(url), headers: AuthService.agentHeaders()).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(Uri.parse(url), headers: AuthService.agentHeaders())
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
         return data.map((j) => ChatMessageEntity.fromMap(j)).toList();
@@ -180,56 +218,12 @@ class ApiService {
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/chat/messages'),
-        headers: AuthService.publicHeaders(),
+        headers: await AuthService.authHeaders(),
         body: json.encode(msg.toMap()),
       );
       return response.statusCode == 201;
     } catch (e) {
       print('Error creating chat message: $e');
-      return false;
-    }
-  }
-
-  // ─────────────────────────────────────────────
-  // Playlists CRUD
-  // ─────────────────────────────────────────────
-  static Future<bool> createPlaylist(PlaylistEntity playlist) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/playlists'),
-        headers: AuthService.publicHeaders(),
-        body: json.encode(playlist.toMap()),
-      );
-      return response.statusCode == 201;
-    } catch (e) {
-      print('Error creating playlist: $e');
-      return false;
-    }
-  }
-
-  static Future<bool> addTrackToPlaylist(String playlistId, String trackId) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/playlists/$playlistId/tracks'),
-        headers: AuthService.publicHeaders(),
-        body: json.encode({'trackId': trackId}),
-      );
-      return response.statusCode == 201 || response.statusCode == 200;
-    } catch (e) {
-      print('Error adding track to playlist: $e');
-      return false;
-    }
-  }
-
-  static Future<bool> removeTrackFromPlaylist(String playlistId, String trackId) async {
-    try {
-      final response = await http.delete(
-        Uri.parse('$baseUrl/playlists/$playlistId/tracks/$trackId'),
-        headers: AuthService.agentHeaders(),
-      );
-      return response.statusCode == 200 || response.statusCode == 204;
-    } catch (e) {
-      print('Error removing track from playlist: $e');
       return false;
     }
   }
@@ -248,7 +242,10 @@ class ApiService {
             Uri.parse('$baseUrl/tracks/$trackId/play'),
             headers: token == null
                 ? AuthService.agentHeaders()
-                : {'Authorization': 'Bearer $token', 'User-Agent': AuthService.appUserAgent},
+                : {
+                    'Authorization': 'Bearer $token',
+                    'User-Agent': AuthService.appUserAgent,
+                  },
           )
           .timeout(const Duration(seconds: 5));
     } catch (e) {
@@ -262,10 +259,14 @@ class ApiService {
   // ─────────────────────────────────────────────
   static Future<bool> createAlbum(AlbumEntity album) async {
     try {
+      final payload = album.toMap()
+        ..remove('displayOrder')
+        ..remove('trackOrder');
+      payload['order'] = album.order;
       final response = await http.post(
         Uri.parse('$baseUrl/albums'),
         headers: AuthService.publicHeaders(),
-        body: json.encode(album.toMap()),
+        body: json.encode(payload),
       );
       return response.statusCode == 201;
     } catch (e) {
@@ -303,7 +304,10 @@ class ApiService {
     required List<String> videoLinks,
     required String avatarPath,
   }) async {
-    final req = http.MultipartRequest('POST', Uri.parse('$baseUrl/owner-requests'));
+    final req = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/owner-requests'),
+    );
     req.headers['User-Agent'] = AuthService.appUserAgent;
     req.fields['name'] = name;
     req.fields['ownerModel'] = ownerModel;
@@ -344,7 +348,10 @@ class ApiService {
     final token = await AuthService.getToken();
     if (token == null) throw Exception('Please log in first');
 
-    final req = http.MultipartRequest('POST', Uri.parse('$baseUrl/contributions'));
+    final req = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/contributions'),
+    );
     req.headers['User-Agent'] = AuthService.appUserAgent;
     req.headers['Authorization'] = 'Bearer $token';
     req.fields['title'] = title;

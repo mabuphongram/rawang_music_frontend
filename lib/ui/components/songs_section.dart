@@ -1,3 +1,4 @@
+import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/ui/components/compact_track_row.dart';
@@ -5,29 +6,27 @@ import 'package:rawang_melodies/ui/components/track_cover.dart';
 
 class SongsSection extends StatefulWidget {
   final List<TrackEntity> tracks;
-  final List<TrackEntity> popularTracks;
   final List<AlbumEntity> albums;
   final List<OwnerEntity> owners;
   final String? currentPlayingTrackId;
   final int onlineCount;
+  final List<String> onlineNames;
   final void Function(TrackEntity, List<TrackEntity>) onPlayTrack;
   final void Function(TrackEntity) onToggleDownload;
   final void Function(TrackEntity) onToggleFavorite;
-  final void Function(TrackEntity) onShare;
   final VoidCallback onBrowseAll;
 
   const SongsSection({
     super.key,
     required this.tracks,
-    required this.popularTracks,
     required this.albums,
     required this.owners,
     required this.currentPlayingTrackId,
     required this.onlineCount,
+    required this.onlineNames,
     required this.onPlayTrack,
     required this.onToggleDownload,
     required this.onToggleFavorite,
-    required this.onShare,
     required this.onBrowseAll,
   });
 
@@ -40,8 +39,7 @@ class _SongsSectionState extends State<SongsSection> {
   static const String _popularTab = 'Popular';
   String _selectedTab = _popularTab;
 
-  List<TrackEntity> get _sourceTracks =>
-      widget.tracks.isNotEmpty ? widget.tracks : widget.popularTracks;
+  List<TrackEntity> get _sourceTracks => widget.tracks;
 
   List<String> get _tabs {
     final genres = <String>{};
@@ -57,9 +55,15 @@ class _SongsSectionState extends State<SongsSection> {
   }
 
   List<TrackEntity> get _visibleTracks {
+    if (_selectedTab == _popularTab) {
+      final list = List<TrackEntity>.from(_sourceTracks);
+      list.sort((a, b) => b.playCount.compareTo(a.playCount));
+      return list;
+    }
+
     final source = _sourceTracks;
     List<TrackEntity> list;
-    if (_selectedTab == _newTab || _selectedTab == _popularTab) {
+    if (_selectedTab == _newTab) {
       list = List<TrackEntity>.from(source);
     } else {
       list = source.where((t) => t.genre == _selectedTab).toList();
@@ -76,6 +80,24 @@ class _SongsSectionState extends State<SongsSection> {
 
     list.sort((a, b) => b.playCount.compareTo(a.playCount));
     return list;
+  }
+
+  Widget _buildOnlineNames(ThemeData theme) {
+    if (widget.onlineNames.isEmpty) return const SizedBox.shrink();
+    final names = widget.onlineNames;
+    final style = TextStyle(
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return SizedBox(
+      height: 14,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: _OnlineNamesRotator(names: names, style: style),
+      ),
+    );
   }
 
   @override
@@ -119,7 +141,13 @@ class _SongsSectionState extends State<SongsSection> {
                   ),
                 ),
               ],
-              const Spacer(),
+              const SizedBox(width: 8),
+              Expanded(
+                child: widget.onlineCount > 0
+                    ? _buildOnlineNames(theme)
+                    : const SizedBox.shrink(),
+              ),
+              const SizedBox(width: 8),
               Text(
                 '${_sourceTracks.length} tracks',
                 style: TextStyle(
@@ -162,32 +190,35 @@ class _SongsSectionState extends State<SongsSection> {
             ),
           )
         else
-          ListView.separated(
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            physics: const NeverScrollableScrollPhysics(),
-            shrinkWrap: true,
-            itemCount: visibleTracks.length,
-            separatorBuilder: (_, index) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final track = visibleTracks[index];
-              return CompactTrackRow(
-                track: track,
-                albumCoverImage: resolveTrackCoverImage(
-                  track,
-                  widget.albums,
-                  widget.owners,
-                ),
-                isPlayingCurrentTrack: track.id == widget.currentPlayingTrackId,
-                rank: _selectedTab == _popularTab && index < 3
-                    ? index + 1
-                    : null,
-                showCreatedDate: _selectedTab == _newTab,
-                onTrackClick: () => widget.onPlayTrack(track, allTracks),
-                onToggleDownload: () => widget.onToggleDownload(track),
-                onToggleFavorite: () => widget.onToggleFavorite(track),
-                onShare: () => widget.onShare(track),
-              );
-            },
+            child: Column(
+              children: [
+                for (var index = 0; index < visibleTracks.length; index++) ...[
+                  if (index > 0) const SizedBox(height: 8),
+                  CompactTrackRow(
+                    track: visibleTracks[index],
+                    albumCoverImage: resolveTrackCoverImage(
+                      visibleTracks[index],
+                      widget.albums,
+                      widget.owners,
+                    ),
+                    isPlayingCurrentTrack:
+                        visibleTracks[index].id == widget.currentPlayingTrackId,
+                    rank: _selectedTab == _popularTab && index < 3
+                        ? index + 1
+                        : null,
+                    showCreatedDate: _selectedTab == _newTab,
+                    onTrackClick: () =>
+                        widget.onPlayTrack(visibleTracks[index], allTracks),
+                    onToggleDownload: () =>
+                        widget.onToggleDownload(visibleTracks[index]),
+                    onToggleFavorite: () =>
+                        widget.onToggleFavorite(visibleTracks[index]),
+                  ),
+                ],
+              ],
+            ),
           ),
         if (allTracks.length > 25)
           Padding(
@@ -218,6 +249,75 @@ class _SongsSectionState extends State<SongsSection> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _OnlineNamesRotator extends StatefulWidget {
+  final List<String> names;
+  final TextStyle style;
+
+  const _OnlineNamesRotator({required this.names, required this.style});
+
+  @override
+  State<_OnlineNamesRotator> createState() => _OnlineNamesRotatorState();
+}
+
+class _OnlineNamesRotatorState extends State<_OnlineNamesRotator> {
+  late List<String> _activeNames;
+  List<String>? _pendingNames;
+  int _cycle = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeNames = List.of(widget.names);
+  }
+
+  @override
+  void didUpdateWidget(covariant _OnlineNamesRotator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.names.join('|') == oldWidget.names.join('|')) return;
+
+    if (_activeNames.isEmpty && widget.names.isNotEmpty) {
+      _activeNames = List.of(widget.names);
+      _pendingNames = null;
+      _cycle++;
+    } else {
+      _pendingNames = List.of(widget.names);
+    }
+  }
+
+  void _handleNext(int index, bool isLast) {
+    if (!isLast || _pendingNames == null) return;
+    final next = _pendingNames!;
+    _pendingNames = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _activeNames = next;
+        _cycle++;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_activeNames.isEmpty) return const SizedBox.shrink();
+    return AnimatedTextKit(
+      key: ValueKey('online-names-$_cycle'),
+      animatedTexts: [
+        for (final name in _activeNames)
+          RotateAnimatedText(
+            name,
+            textStyle: widget.style,
+            transitionHeight: 14,
+            alignment: Alignment.centerLeft,
+          ),
+      ],
+      repeatForever: true,
+      pause: const Duration(milliseconds: 900),
+      onNext: _handleNext,
     );
   }
 }

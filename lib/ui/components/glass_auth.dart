@@ -29,7 +29,7 @@ class GlassCard extends StatelessWidget {
 /// Translucent text-field decoration that stays readable over the background.
 InputDecoration glassInput({
   required String label,
-  required IconData prefix,
+  IconData? prefix,
   String? hint,
   Widget? suffix,
 }) {
@@ -42,14 +42,20 @@ InputDecoration glassInput({
     hintText: hint,
     labelStyle: const TextStyle(color: Colors.white70),
     hintStyle: const TextStyle(color: Colors.white38),
-    prefixIcon: Icon(prefix, color: Colors.white70),
+    prefixIcon: prefix == null ? null : Icon(prefix, color: Colors.white70),
     suffixIcon: suffix,
     filled: true,
     fillColor: Colors.white.withValues(alpha: 0.08),
     enabledBorder: border,
-    focusedBorder: border.copyWith(borderSide: const BorderSide(color: Colors.white70)),
-    errorBorder: border.copyWith(borderSide: const BorderSide(color: Colors.redAccent)),
-    focusedErrorBorder: border.copyWith(borderSide: const BorderSide(color: Colors.redAccent)),
+    focusedBorder: border.copyWith(
+      borderSide: const BorderSide(color: Colors.white70),
+    ),
+    errorBorder: border.copyWith(
+      borderSide: const BorderSide(color: Colors.redAccent),
+    ),
+    focusedErrorBorder: border.copyWith(
+      borderSide: const BorderSide(color: Colors.redAccent),
+    ),
   );
 }
 

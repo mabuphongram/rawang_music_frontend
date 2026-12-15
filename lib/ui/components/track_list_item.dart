@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/data/remote/api_service.dart';
+import 'package:rawang_melodies/ui/theme.dart';
 
 class TrackListItem extends StatelessWidget {
   final TrackEntity track;
@@ -9,8 +10,6 @@ class TrackListItem extends StatelessWidget {
   final VoidCallback onTrackClick;
   final VoidCallback onToggleDownload;
   final VoidCallback onToggleFavorite;
-  final VoidCallback onAddToPlaylist;
-  final VoidCallback onShare;
   final String? albumCoverImage;
 
   /// When false, the cover circle shows no play icon / playing indicator.
@@ -24,8 +23,6 @@ class TrackListItem extends StatelessWidget {
     required this.onTrackClick,
     required this.onToggleDownload,
     required this.onToggleFavorite,
-    required this.onAddToPlaylist,
-    required this.onShare,
     this.albumCoverImage,
     this.showPlayOverlay = true,
     this.isLocked = false,
@@ -40,6 +37,7 @@ class TrackListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final coverUrl = albumCoverImage != null && albumCoverImage!.isNotEmpty
         ? ApiService.resolveMediaUrl(albumCoverImage!)
         : '';
@@ -49,10 +47,11 @@ class TrackListItem extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: isPlayingCurrentTrack
-              ? theme.colorScheme.primaryContainer.withOpacity(0.4)
-              : theme.colorScheme.surface,
+          color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
+          border: isPlayingCurrentTrack
+              ? Border.all(color: Colors.white, width: 1.5)
+              : null,
         ),
         child: Row(
           children: [
@@ -117,9 +116,7 @@ class TrackListItem extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: isPlayingCurrentTrack
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.onSurface,
+                        color: theme.colorScheme.onSurface,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -156,7 +153,9 @@ class TrackListItem extends StatelessWidget {
                               vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: theme.colorScheme.secondaryContainer,
+                              color: isDark
+                                  ? lyricsAccentContainerDark
+                                  : lyricsAccentContainerLight,
                               borderRadius: BorderRadius.circular(3),
                             ),
                             child: Row(
@@ -165,7 +164,9 @@ class TrackListItem extends StatelessWidget {
                                 Icon(
                                   Icons.lyrics_outlined,
                                   size: 9,
-                                  color: theme.colorScheme.onSecondaryContainer,
+                                  color: isDark
+                                      ? lyricsAccent
+                                      : lyricsAccentOnContainerLight,
                                 ),
                                 const SizedBox(width: 2),
                                 Text(
@@ -173,8 +174,9 @@ class TrackListItem extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: 9,
                                     fontWeight: FontWeight.bold,
-                                    color:
-                                        theme.colorScheme.onSecondaryContainer,
+                                    color: isDark
+                                        ? lyricsAccent
+                                        : lyricsAccentOnContainerLight,
                                   ),
                                 ),
                               ],

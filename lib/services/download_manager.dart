@@ -13,11 +13,12 @@ class DownloadManager {
 
   static final DownloadManager instance = DownloadManager._();
 
-  static const int maxDownloadedSongs = 20;
+  static const int maxDownloadedSongs = 50;
   static const int _maxDownloadBytes = 500 * 1024 * 1024;
   static const String _indexFileName = 'downloads_index.json';
 
   final Map<String, String> _files = {};
+  final Map<String, String> _karaokeFiles = {};
   final Map<String, Future<bool>> _inFlight = {};
 
   Directory? _dir;
@@ -33,6 +34,9 @@ class DownloadManager {
 
   bool hasDownloaded(String trackId) => _files.containsKey(trackId);
 
+  bool hasKaraokeDownloaded(String trackId) =>
+      _karaokeFiles.containsKey(trackId);
+
   Future<void> initialize() {
     if (_initialized) return Future.value();
     return _initFuture ??= _initialize().whenComplete(() {
@@ -40,31 +44,34 @@ class DownloadManager {
     });
   }
 
-  Future<String?> localPathFor(String trackId) async {
+  Future<String?> localPathFor(String trackId, {bool karaoke = false}) async {
     await initialize();
-    final fileName = _files[trackId];
+    final files = karaoke ? _karaokeFiles : _files;
+    final fileName = files[trackId];
     if (fileName == null) return null;
 
-    final file = File(_pathFor(fileName));
-    try {
-      if (await file.exists() && await file.length() > 0) {
-        return file.path;
-      }
-    } catch (e) {
-      debugPrint('Downloaded audio check failed for $trackId: $e');
-    }
+    final path = await _existingPath(fileName);
+    if (path != null) return path;
 
-    _files.remove(trackId);
+    files.remove(trackId);
     await _saveIndex();
     return null;
   }
 
-  Future<bool> download({required String trackId, required String remoteUrl}) {
+  Future<bool> download({
+    required String trackId,
+    required String remoteUrl,
+    String? karaokeRemoteUrl,
+  }) {
     final existing = _inFlight[trackId];
     if (existing != null) return existing;
 
-    final future = _downloadInternal(trackId: trackId, remoteUrl: remoteUrl)
-        .whenComplete(() {
+    final future =
+        _downloadInternal(
+          trackId: trackId,
+          remoteUrl: remoteUrl,
+          karaokeRemoteUrl: karaokeRemoteUrl,
+        ).whenComplete(() {
           _inFlight.remove(trackId);
         });
     _inFlight[trackId] = future;
@@ -74,8 +81,12 @@ class DownloadManager {
   Future<void> remove(String trackId) async {
     await initialize();
     final fileName = _files.remove(trackId);
+    final karaokeFileName = _karaokeFiles.remove(trackId);
     if (fileName != null) {
       await _deleteFile(fileName);
+    }
+    if (karaokeFileName != null) {
+      await _deleteFile(karaokeFileName);
     }
     await _saveIndex();
   }
@@ -109,15 +120,117 @@ class DownloadManager {
   Future<bool> _downloadInternal({
     required String trackId,
     required String remoteUrl,
+    String? karaokeRemoteUrl,
   }) async {
     await initialize();
     final dir = _dir;
     if (dir == null) return false;
 
-    final existingPath = await localPathFor(trackId);
-    if (existingPath != null) return true;
+    var needsOriginal = true;
+    final existingOriginal = _files[trackId];
+    if (existingOriginal != null) {
+      if (await _existingPath(existingOriginal) != null) {
+        needsOriginal = false;
+      } else {
+        _files.remove(trackId);
+      }
+    }
 
-    final cacheKey = '$trackId|original';
+    var needsKaraoke = false;
+    final existingKaraoke = _karaokeFiles[trackId];
+    if (karaokeRemoteUrl == null) {
+      if (existingKaraoke != null) {
+        _karaokeFiles.remove(trackId);
+        await _deleteFile(existingKaraoke);
+      }
+    } else if (existingKaraoke != null &&
+        await _existingPath(existingKaraoke) != null) {
+      needsKaraoke = false;
+    } else {
+      if (existingKaraoke != null) {
+        _karaokeFiles.remove(trackId);
+      }
+      needsKaraoke = true;
+    }
+
+    if (!needsOriginal && !needsKaraoke) {
+      await _saveIndex();
+      return true;
+    }
+
+    final safeKey = _safeKey(trackId);
+    final originalFileName = 'dl_$safeKey.${audioFileExtensionFor(remoteUrl)}';
+    final karaokeFileName = karaokeRemoteUrl == null
+        ? null
+        : 'dl_${safeKey}_karaoke.${audioFileExtensionFor(karaokeRemoteUrl)}';
+
+    var committedOriginal = !needsOriginal;
+    var committedKaraoke = !needsKaraoke;
+
+    try {
+      if (needsOriginal) {
+        final staged = await _stageFile(
+          cacheKey: '$trackId|original',
+          remoteUrl: remoteUrl,
+          targetPath: _pathFor(originalFileName),
+        );
+        if (!staged) return false;
+      }
+
+      if (needsKaraoke) {
+        final staged = await _stageFile(
+          cacheKey: '$trackId|karaoke',
+          remoteUrl: karaokeRemoteUrl!,
+          targetPath: _pathFor(karaokeFileName!),
+        );
+        if (!staged) return false;
+      }
+
+      if (needsOriginal) {
+        final targetPath = _pathFor(originalFileName);
+        final previous = _files[trackId];
+        await _deletePath(targetPath);
+        await File('$targetPath.part').rename(targetPath);
+        if (previous != null && previous != originalFileName) {
+          await _deleteFile(previous);
+        }
+        _files[trackId] = originalFileName;
+        committedOriginal = true;
+      }
+
+      if (needsKaraoke) {
+        final targetPath = _pathFor(karaokeFileName!);
+        final previous = _karaokeFiles[trackId];
+        await _deletePath(targetPath);
+        await File('$targetPath.part').rename(targetPath);
+        if (previous != null && previous != karaokeFileName) {
+          await _deleteFile(previous);
+        }
+        _karaokeFiles[trackId] = karaokeFileName;
+        committedKaraoke = true;
+      }
+
+      await _saveIndex();
+      return true;
+    } catch (e) {
+      debugPrint('Audio download failed for $trackId: $e');
+      return false;
+    } finally {
+      if (!committedOriginal) {
+        await _deletePath('${_pathFor(originalFileName)}.part');
+      }
+      if (karaokeFileName != null && !committedKaraoke) {
+        await _deletePath('${_pathFor(karaokeFileName)}.part');
+      }
+    }
+  }
+
+  Future<bool> _stageFile({
+    required String cacheKey,
+    required String remoteUrl,
+    required String targetPath,
+  }) async {
+    final stagePath = '$targetPath.part';
     String? cachedPath;
     try {
       cachedPath = await AudioCacheManager.instance.takeCachedFileForDownload(
@@ -125,59 +238,34 @@ class DownloadManager {
         remoteUrl: remoteUrl,
       );
     } catch (e) {
-      debugPrint('Cache handoff lookup failed for $trackId: $e');
+      debugPrint('Cache handoff lookup failed for $cacheKey: $e');
     }
 
-    final fileName =
-        'dl_${_safeKey(trackId)}.${audioFileExtensionFor(remoteUrl)}';
-    final tempPath = '${dir.path}${Platform.pathSeparator}$fileName.part';
-    final targetPath = '${dir.path}${Platform.pathSeparator}$fileName';
     try {
       if (cachedPath != null) {
         try {
-          await _deletePath(targetPath);
-          await File(cachedPath).copy(targetPath);
+          await _deletePath(stagePath);
+          await File(cachedPath).copy(stagePath);
           await AudioCacheManager.instance.remove(cacheKey);
-
-          final previous = _files[trackId];
-          if (previous != null && previous != fileName) {
-            await _deleteFile(previous);
-          }
-
-          _files[trackId] = fileName;
-          await _saveIndex();
           return true;
         } catch (e) {
-          debugPrint('Cache handoff failed for $trackId: $e');
+          debugPrint('Cache handoff failed for $cacheKey: $e');
         }
       }
 
-      await _deletePath(tempPath);
+      await _deletePath(stagePath);
       final writtenBytes = await downloadAudioFileInBackground(
         url: remoteUrl,
-        tempPath: tempPath,
+        tempPath: stagePath,
         userAgent: AuthService.appUserAgent,
         maxBytes: _maxDownloadBytes,
       );
-      if (writtenBytes <= 0) return false;
-
-      await _deletePath(targetPath);
-      await File(tempPath).rename(targetPath);
-
-      final previous = _files[trackId];
-      if (previous != null && previous != fileName) {
-        await _deleteFile(previous);
-      }
-
-      _files[trackId] = fileName;
-      await _saveIndex();
-      return true;
+      return writtenBytes > 0;
     } catch (e) {
-      debugPrint('Audio download failed for $trackId: $e');
+      debugPrint('Audio download failed for $cacheKey: $e');
       return false;
     } finally {
       AudioCacheManager.instance.releaseCacheDownload(cacheKey);
-      await _deletePath(tempPath);
     }
   }
 
@@ -192,15 +280,36 @@ class DownloadManager {
       if (decoded is! Map<String, dynamic>) return;
 
       final files = decoded['files'];
-      if (files is! Map) return;
-
-      for (final item in files.entries) {
-        if (item.key is! String ||
-            item.value is! String ||
-            (item.value as String).isEmpty) {
-          continue;
+      if (files is Map) {
+        for (final item in files.entries) {
+          if (item.key is! String) continue;
+          final key = item.key as String;
+          final value = item.value;
+          if (value is String && value.isNotEmpty) {
+            _files[key] = value;
+          } else if (value is Map) {
+            final original = value['original'];
+            final karaoke = value['karaoke'];
+            if (original is String && original.isNotEmpty) {
+              _files[key] = original;
+            }
+            if (karaoke is String && karaoke.isNotEmpty) {
+              _karaokeFiles[key] = karaoke;
+            }
+          }
         }
-        _files[item.key as String] = item.value as String;
+      }
+
+      final karaokeFiles = decoded['karaokeFiles'];
+      if (karaokeFiles is Map) {
+        for (final item in karaokeFiles.entries) {
+          if (item.key is! String ||
+              item.value is! String ||
+              (item.value as String).isEmpty) {
+            continue;
+          }
+          _karaokeFiles[item.key as String] = item.value as String;
+        }
       }
     } catch (e) {
       debugPrint('Download index read failed: $e');
@@ -211,7 +320,7 @@ class DownloadManager {
     final dir = _dir;
     if (dir == null) return;
 
-    final knownFiles = _files.values.toSet();
+    final knownFiles = <String>{..._files.values, ..._karaokeFiles.values};
     try {
       await for (final entity in dir.list()) {
         if (entity is! File) continue;
@@ -227,22 +336,33 @@ class DownloadManager {
   }
 
   Future<void> _removeMissingFiles() async {
-    final missingKeys = <String>[];
+    final missingTracks = <String>[];
     for (final entry in _files.entries) {
-      final file = File(_pathFor(entry.value));
-      try {
-        if (!await file.exists() || await file.length() == 0) {
-          missingKeys.add(entry.key);
-        }
-      } catch (_) {
-        missingKeys.add(entry.key);
+      if (await _existingPath(entry.value) == null) {
+        missingTracks.add(entry.key);
       }
     }
-    if (missingKeys.isEmpty) return;
 
-    for (final key in missingKeys) {
+    for (final key in missingTracks) {
       _files.remove(key);
+      final karaokeFileName = _karaokeFiles.remove(key);
+      if (karaokeFileName != null) {
+        await _deleteFile(karaokeFileName);
+      }
     }
+
+    final missingKaraoke = <String>[];
+    for (final entry in _karaokeFiles.entries) {
+      if (await _existingPath(entry.value) == null) {
+        missingKaraoke.add(entry.key);
+      }
+    }
+
+    for (final key in missingKaraoke) {
+      _karaokeFiles.remove(key);
+    }
+
+    if (missingTracks.isEmpty && missingKaraoke.isEmpty) return;
     await _saveIndex();
   }
 
@@ -253,8 +373,9 @@ class DownloadManager {
     _writeQueue = _writeQueue.then((_) async {
       try {
         final payload = jsonEncode({
-          'version': 1,
+          'version': 2,
           'files': Map<String, String>.from(_files),
+          'karaokeFiles': Map<String, String>.from(_karaokeFiles),
         });
         final tempFile = File('$_indexPath.tmp');
         await tempFile.writeAsString(payload, flush: true);
@@ -296,6 +417,19 @@ class DownloadManager {
 
   String _pathFor(String fileName) =>
       '${_dir!.path}${Platform.pathSeparator}$fileName';
+
+  Future<String?> _existingPath(String fileName) async {
+    if (fileName.isEmpty) return null;
+    final file = File(_pathFor(fileName));
+    try {
+      if (await file.exists() && await file.length() > 0) {
+        return file.path;
+      }
+    } catch (e) {
+      debugPrint('Downloaded audio check failed for $fileName: $e');
+    }
+    return null;
+  }
 
   String _baseName(String path) => path.split(Platform.pathSeparator).last;
 

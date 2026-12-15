@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/data/remote/api_service.dart';
+import 'package:rawang_melodies/ui/theme.dart';
 
 class CompactTrackRow extends StatelessWidget {
+  static final DateFormat _createdDateFormat = DateFormat.yMMMd();
+
   final TrackEntity track;
   final String? albumCoverImage;
   final bool isPlayingCurrentTrack;
@@ -13,7 +16,6 @@ class CompactTrackRow extends StatelessWidget {
   final VoidCallback onTrackClick;
   final VoidCallback onToggleDownload;
   final VoidCallback onToggleFavorite;
-  final VoidCallback onShare;
 
   const CompactTrackRow({
     super.key,
@@ -21,7 +23,6 @@ class CompactTrackRow extends StatelessWidget {
     required this.onTrackClick,
     required this.onToggleDownload,
     required this.onToggleFavorite,
-    required this.onShare,
     this.albumCoverImage,
     this.isPlayingCurrentTrack = false,
     this.rank,
@@ -37,7 +38,7 @@ class CompactTrackRow extends StatelessWidget {
   String _formatCreatedDate() {
     final date = track.createdDate;
     if (date == null) return _formatDuration(track.durationSeconds);
-    return DateFormat.yMMMd().format(date.toLocal());
+    return _createdDateFormat.format(date.toLocal());
   }
 
   String? _rankLabel() {
@@ -73,10 +74,13 @@ class CompactTrackRow extends StatelessWidget {
     final rankLabel = _rankLabel();
 
     return Material(
-      color: isPlayingCurrentTrack
-          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.4)
-          : theme.colorScheme.surface,
-      borderRadius: BorderRadius.circular(14),
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: isPlayingCurrentTrack
+            ? const BorderSide(color: Colors.white, width: 1.5)
+            : BorderSide.none,
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTrackClick,
@@ -178,9 +182,7 @@ class CompactTrackRow extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: isPlayingCurrentTrack
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.onSurface,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -221,9 +223,6 @@ class CompactTrackRow extends StatelessWidget {
                     case _TrackAction.favorite:
                       onToggleFavorite();
                       break;
-                    case _TrackAction.share:
-                      onShare();
-                      break;
                   }
                 },
                 itemBuilder: (context) => [
@@ -249,10 +248,6 @@ class CompactTrackRow extends StatelessWidget {
                           : 'Add to favorites',
                     ),
                   ),
-                  const PopupMenuItem(
-                    value: _TrackAction.share,
-                    child: _MenuRow(icon: Icons.share_outlined, label: 'Share'),
-                  ),
                 ],
               ),
             ],
@@ -263,7 +258,7 @@ class CompactTrackRow extends StatelessWidget {
   }
 }
 
-enum _TrackAction { download, favorite, share }
+enum _TrackAction { download, favorite }
 
 class _LyricsBadge extends StatelessWidget {
   const _LyricsBadge();
@@ -272,11 +267,9 @@ class _LyricsBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final background = isDark
-        ? const Color(0xFF4A1030)
-        : const Color(0xFFFCE4EC);
-    final foreground = isDark
-        ? const Color(0xFFFFB3D1)
-        : const Color(0xFFAD1457);
+        ? lyricsAccentContainerDark
+        : lyricsAccentContainerLight;
+    final foreground = isDark ? lyricsAccent : lyricsAccentOnContainerLight;
     return Container(
       margin: const EdgeInsets.only(left: 8),
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),

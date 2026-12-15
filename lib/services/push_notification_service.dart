@@ -8,7 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 const AndroidNotificationChannel _updatesChannel = AndroidNotificationChannel(
   'rawang_updates',
-  'Rawang Melodies updates',
+  'Rvwang Melodies updates',
   description: 'New tracks, albums, singers, and announcements',
   importance: Importance.high,
   playSound: true,
@@ -41,7 +41,7 @@ Future<void> _showRemoteNotification(
   }
 
   final title = rawTitle == null || rawTitle.trim().isEmpty
-      ? 'Rawang Melodies'
+      ? 'Rvwang Melodies'
       : rawTitle;
   final body = rawBody ?? '';
   final id =

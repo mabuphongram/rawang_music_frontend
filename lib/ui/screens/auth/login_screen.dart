@@ -39,8 +39,18 @@ class _LoginScreenState extends State<LoginScreen> {
       if (widget.onLoginSuccess == null) Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AuthService.friendlyError(e)), backgroundColor: Colors.red.shade700));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AuthService.friendlyError(e)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
     }
+  }
+
+  void _finishAuthFlow() {
+    widget.onLoginSuccess?.call();
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
@@ -50,7 +60,10 @@ class _LoginScreenState extends State<LoginScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(vm.sessionNotice!), backgroundColor: Colors.orange.shade700),
+          SnackBar(
+            content: Text(vm.sessionNotice!),
+            backgroundColor: Colors.orange.shade700,
+          ),
         );
         vm.clearSessionNotice();
       });
@@ -65,9 +78,20 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 32),
               // Header like splash
               const SizedBox(height: 24),
-              const Text('Welcome back', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+              const Text(
+                'Welcome back',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
               const SizedBox(height: 6),
-              const Text('Login to Rawang Melodies', style: TextStyle(color: Colors.white70, fontSize: 14)),
+              const Text(
+                'Login to Rvwang Melodies',
+                style: TextStyle(color: Colors.white70, fontSize: 14),
+              ),
               const SizedBox(height: 28),
               // Card
               GlassCard(
@@ -80,8 +104,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: _phoneCtrl,
                         keyboardType: TextInputType.phone,
                         style: glassTextStyle,
-                        decoration: glassInput(label: 'Phone', prefix: Icons.phone, hint: '09xxxxxxxx'),
-                        validator: (v) => (v == null || v.trim().length < 7) ? 'Enter valid phone' : null,
+                        decoration: glassInput(
+                          label: 'Phone',
+                          prefix: Icons.phone,
+                          hint: '09xxxxxxxx',
+                        ),
+                        validator: (v) => (v == null || v.trim().length < 7)
+                            ? 'Enter valid phone'
+                            : null,
                       ),
                       const SizedBox(height: 14),
                       TextFormField(
@@ -92,18 +122,33 @@ class _LoginScreenState extends State<LoginScreen> {
                           label: 'Password',
                           prefix: Icons.lock,
                           suffix: IconButton(
-                            icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility, color: Colors.white70),
-                            onPressed: () => setState(() => _obscure = !_obscure),
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_off
+                                  : Icons.visibility,
+                              color: Colors.white70,
+                            ),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
                           ),
                         ),
-                        validator: (v) => (v == null || v.length < 6) ? 'Min 6 characters' : null,
+                        validator: (v) => (v == null || v.length < 6)
+                            ? 'Min 6 characters'
+                            : null,
                       ),
                       const SizedBox(height: 8),
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
-                          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ForgotScreen())),
-                          child: const Text('Forgot password?', style: TextStyle(color: Colors.white)),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const ForgotScreen(),
+                            ),
+                          ),
+                          child: const Text(
+                            'Forgot password?',
+                            style: TextStyle(color: Colors.white),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -111,33 +156,57 @@ class _LoginScreenState extends State<LoginScreen> {
                         height: 48,
                         child: ElevatedButton(
                           onPressed: vm.isLoading ? null : _submit,
-                          style: ElevatedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                          style: ElevatedButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
                           child: vm.isLoading
-                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Text('Login', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text(
+                                  'Login',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ),
                         ),
                       ),
                       const SizedBox(height: 14),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text("Don't have account? ", style: TextStyle(color: Colors.white70)),
+                          const Text(
+                            "Don't have account? ",
+                            style: TextStyle(color: Colors.white70),
+                          ),
                           GestureDetector(
                             // Push (not replace): the AuthGate route stays alive
                             // below so its pending rebuild never touches a
                             // deactivated element (red-screen race). On success
                             // we pop both Register + Login to reveal the gate,
                             // which switches to MainScreen on its own.
-                            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                              builder: (_) => RegisterScreen(
-                                onRegisterSuccess: () {
-                                  var popped = 0;
-                                  Navigator.of(context).popUntil((_) => popped++ >= 2);
-                                },
-                                onGuest: widget.onGuest,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => RegisterScreen(
+                                  onRegisterSuccess: _finishAuthFlow,
+                                  onGuest: widget.onGuest,
+                                ),
                               ),
-                            )),
-                            child: Text('Register', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700)),
+                            ),
+                            child: Text(
+                              'Register',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -147,7 +216,13 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 16),
               Center(
-                child: Text('Free for 3 years • 1000 heritage lovers', style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 12)),
+                child: Text(
+                  'Free for 3 years • 1000 heritage lovers',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.8),
+                    fontSize: 12,
+                  ),
+                ),
               ),
             ],
           ),

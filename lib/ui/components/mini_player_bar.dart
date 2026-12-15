@@ -8,6 +8,7 @@ class MiniPlayerBar extends StatelessWidget {
   final String? albumCoverImage;
   final VoidCallback onTogglePlayPause;
   final VoidCallback onNext;
+  final VoidCallback onDismiss;
   final VoidCallback onExpandPlayer;
 
   const MiniPlayerBar({
@@ -16,6 +17,7 @@ class MiniPlayerBar extends StatelessWidget {
     this.albumCoverImage,
     required this.onTogglePlayPause,
     required this.onNext,
+    required this.onDismiss,
     required this.onExpandPlayer,
   });
 
@@ -25,9 +27,12 @@ class MiniPlayerBar extends StatelessWidget {
     if (track == null) return const SizedBox.shrink();
 
     final progress = playerState.durationSec > 0
-        ? (playerState.currentPositionSec / playerState.durationSec).clamp(0.0, 1.0)
+        ? (playerState.currentPositionSec / playerState.durationSec).clamp(
+            0.0,
+            1.0,
+          )
         : 0.0;
-    
+
     final theme = Theme.of(context);
 
     return GestureDetector(
@@ -54,17 +59,24 @@ class MiniPlayerBar extends StatelessWidget {
                 value: progress,
                 minHeight: 3,
                 backgroundColor: theme.colorScheme.surfaceVariant,
-                valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  theme.colorScheme.primary,
+                ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 child: Row(
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: Builder(
                         builder: (context) {
-                          final imageUrl = albumCoverImage != null && albumCoverImage!.isNotEmpty
+                          final imageUrl =
+                              albumCoverImage != null &&
+                                  albumCoverImage!.isNotEmpty
                               ? ApiService.resolveMediaUrl(albumCoverImage!)
                               : '';
                           if (imageUrl.isNotEmpty) {
@@ -74,8 +86,26 @@ class MiniPlayerBar extends StatelessWidget {
                               height: 44,
                               fit: BoxFit.cover,
                               memCacheWidth: 88,
-                              placeholder: (context, url) => Container(width: 44, height: 44, color: Colors.grey.shade300, child: const Center(child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))),
-                              errorWidget: (context, url, error) => Container(width: 44, height: 44, color: Colors.grey, child: const Icon(Icons.album)),
+                              placeholder: (context, url) => Container(
+                                width: 44,
+                                height: 44,
+                                color: Colors.grey.shade300,
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (context, url, error) => Container(
+                                width: 44,
+                                height: 44,
+                                color: Colors.grey,
+                                child: const Icon(Icons.album),
+                              ),
                               fadeInDuration: const Duration(milliseconds: 200),
                             );
                           } else {
@@ -85,7 +115,12 @@ class MiniPlayerBar extends StatelessWidget {
                               height: 44,
                               fit: BoxFit.cover,
                               errorBuilder: (context, error, stackTrace) {
-                                return Container(width: 44, height: 44, color: Colors.grey, child: const Icon(Icons.album));
+                                return Container(
+                                  width: 44,
+                                  height: 44,
+                                  color: Colors.grey,
+                                  child: const Icon(Icons.album),
+                                );
                               },
                             );
                           }
@@ -113,7 +148,10 @@ class MiniPlayerBar extends StatelessWidget {
                               ),
                               if (playerState.isKaraokeMode) ...[
                                 const SizedBox(width: 4),
-                                const Text("🎤", style: TextStyle(fontSize: 12)),
+                                const Text(
+                                  "🎤",
+                                  style: TextStyle(fontSize: 12),
+                                ),
                               ],
                             ],
                           ),
@@ -144,6 +182,15 @@ class MiniPlayerBar extends StatelessWidget {
                         size: 24,
                       ),
                       onPressed: onNext,
+                    ),
+                    IconButton(
+                      tooltip: 'Close player',
+                      icon: Icon(
+                        Icons.close,
+                        color: theme.colorScheme.onSurfaceVariant,
+                        size: 18,
+                      ),
+                      onPressed: onDismiss,
                     ),
                   ],
                 ),

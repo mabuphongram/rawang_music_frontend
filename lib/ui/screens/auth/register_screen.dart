@@ -133,7 +133,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           style: ElevatedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                           child: vm.isLoading
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Text('Register - Free 3 years', style: TextStyle(fontWeight: FontWeight.w700)),
+                              : const Text('Register', style: TextStyle(fontWeight: FontWeight.w700)),
                         ),
                       ),
                       const SizedBox(height: 14),

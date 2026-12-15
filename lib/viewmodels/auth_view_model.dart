@@ -10,6 +10,7 @@ class AuthViewModel extends ChangeNotifier {
   bool isLoading = false;
   bool isInitialized = false;
   String? error;
+
   /// Shown once on the login screen after a kick from another device.
   String? sessionNotice;
 
@@ -57,13 +58,57 @@ class AuthViewModel extends ChangeNotifier {
   bool get isLoggedIn => currentUser != null;
   bool get isSubscriptionActive => currentUser?.isSubscriptionActive ?? false;
 
+  Future<void> refreshCurrentUser() async {
+    if (currentUser == null) return;
+    try {
+      final fresh = await AuthService.fetchMe();
+      currentUser = fresh;
+      await db.upsertUser(fresh);
+      notifyListeners();
+    } catch (_) {
+      // Keep the cached profile; the next authenticated action still enforces
+      // session validity on the server.
+    }
+  }
+
+  Future<void> updateProfile({
+    required String name,
+    required String phone,
+    String? email,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw Exception('Please log in first.');
+
+    isLoading = true;
+    error = null;
+    notifyListeners();
+    try {
+      final updated = await AuthService.updateProfile(
+        userId: user.id,
+        name: name,
+        phone: phone,
+        email: email,
+      );
+      currentUser = updated;
+      await db.upsertUser(updated);
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+      rethrow;
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
   void clearSessionNotice() {
     sessionNotice = null;
     notifyListeners();
   }
 
   Future<void> login(String phone, String password) async {
-    isLoading = true; error = null; notifyListeners();
+    isLoading = true;
+    error = null;
+    notifyListeners();
     try {
       final res = await AuthService.login(phone: phone, password: password);
       currentUser = UserEntity.fromMap(res['user']);
@@ -73,14 +118,27 @@ class AuthViewModel extends ChangeNotifier {
       error = e.toString().replaceFirst('Exception: ', '');
       rethrow;
     } finally {
-      isLoading = false; notifyListeners();
+      isLoading = false;
+      notifyListeners();
     }
   }
 
-  Future<void> register({required String phone, required String password, required String name, String? email}) async {
-    isLoading = true; error = null; notifyListeners();
+  Future<void> register({
+    required String phone,
+    required String password,
+    required String name,
+    String? email,
+  }) async {
+    isLoading = true;
+    error = null;
+    notifyListeners();
     try {
-      final res = await AuthService.register(phone: phone, password: password, name: name, email: email);
+      final res = await AuthService.register(
+        phone: phone,
+        password: password,
+        name: name,
+        email: email,
+      );
       currentUser = UserEntity.fromMap(res['user']);
       sessionNotice = null;
       await db.upsertUser(currentUser!);
@@ -88,17 +146,20 @@ class AuthViewModel extends ChangeNotifier {
       error = e.toString().replaceFirst('Exception: ', '');
       rethrow;
     } finally {
-      isLoading = false; notifyListeners();
+      isLoading = false;
+      notifyListeners();
     }
   }
 
   Future<String> forgot(String phone) async {
-    isLoading = true; notifyListeners();
+    isLoading = true;
+    notifyListeners();
     try {
       final msg = await AuthService.forgotRequest(phone);
       return msg;
     } finally {
-      isLoading = false; notifyListeners();
+      isLoading = false;
+      notifyListeners();
     }
   }
 
@@ -110,11 +171,13 @@ class AuthViewModel extends ChangeNotifier {
   }
 
   Future<void> changePassword(String oldPw, String newPw) async {
-    isLoading = true; notifyListeners();
+    isLoading = true;
+    notifyListeners();
     try {
       await AuthService.changePassword(oldPassword: oldPw, newPassword: newPw);
     } finally {
-      isLoading = false; notifyListeners();
+      isLoading = false;
+      notifyListeners();
     }
   }
 }

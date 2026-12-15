@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 
 class CommunityChatScreen extends StatefulWidget {
   final List<ChatMessageEntity> messages;
+  final String senderName;
+  final bool isActive;
   final void Function(String senderName, String messageText) onSendMessage;
   final Future<void> Function() onLoadMore;
 
   const CommunityChatScreen({
     super.key,
     required this.messages,
+    required this.senderName,
+    required this.isActive,
     required this.onSendMessage,
     required this.onLoadMore,
   });
@@ -20,52 +23,79 @@ class CommunityChatScreen extends StatefulWidget {
 }
 
 class _CommunityChatScreenState extends State<CommunityChatScreen> {
-  final TextEditingController _nameController = TextEditingController();
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+
+  late int _lastMessageCount;
+  String? _lastMessageId;
 
   @override
   void initState() {
     super.initState();
-    _loadSavedName();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-  }
-
-  Future<void> _loadSavedName() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedName = prefs.getString('chat_user_name');
-    if (savedName != null && savedName.isNotEmpty) {
-      setState(() {
-        _nameController.text = savedName;
-      });
-    }
+    _lastMessageCount = widget.messages.length;
+    _lastMessageId = widget.messages.isEmpty ? null : widget.messages.last.id;
+    _scrollToBottom(animate: false);
   }
 
   @override
   void didUpdateWidget(covariant CommunityChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.messages.length > oldWidget.messages.length) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+
+    final currentCount = widget.messages.length;
+    final currentLastId = widget.messages.isEmpty
+        ? null
+        : widget.messages.last.id;
+    final hasNewLatestMessage =
+        currentCount > _lastMessageCount &&
+        currentLastId != null &&
+        currentLastId != _lastMessageId;
+    final becameActive = widget.isActive && !oldWidget.isActive;
+
+    if (becameActive) {
+      _scrollToBottom(animate: false);
+    } else if (widget.isActive && hasNewLatestMessage) {
+      _scrollToBottom();
     }
+
+    _lastMessageCount = currentCount;
+    _lastMessageId = currentLastId;
   }
 
-  void _scrollToBottom() {
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    }
+  void _scrollToBottom({bool animate = true}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+
+      final target = _scrollController.position.maxScrollExtent;
+      if (!animate) {
+        _scrollController.jumpTo(target);
+        return;
+      }
+
+      _scrollController
+          .animateTo(
+            target,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          )
+          .whenComplete(() {
+            if (!mounted || !_scrollController.hasClients) return;
+
+            final latestTarget = _scrollController.position.maxScrollExtent;
+            if ((_scrollController.offset - latestTarget).abs() > 1) {
+              _scrollController.jumpTo(latestTarget);
+            }
+          });
+    });
   }
 
   String _formatTimestamp(int timestamp) {
-    return DateFormat('HH:mm, MMM d').format(DateTime.fromMillisecondsSinceEpoch(timestamp));
+    return DateFormat(
+      'HH:mm, MMM d',
+    ).format(DateTime.fromMillisecondsSinceEpoch(timestamp));
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -82,14 +112,13 @@ class _CommunityChatScreenState extends State<CommunityChatScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary,
-                  shape: BoxShape.circle,
+              ClipOval(
+                child: Image.asset(
+                  'assets/images/rvwang.png',
+                  width: 50,
+                  height: 50,
+                  fit: BoxFit.cover,
                 ),
-                child: Icon(Icons.people, color: theme.colorScheme.onPrimary),
               ),
               const SizedBox(width: 12),
               Column(
@@ -126,13 +155,20 @@ class _CommunityChatScreenState extends State<CommunityChatScreen> {
               separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final msg = widget.messages[index];
-                final isUser = msg.senderName == _nameController.text.trim();
+                final isUser =
+                    msg.senderName.toLowerCase() ==
+                    widget.senderName.toLowerCase();
 
                 return Column(
-                  crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                  crossAxisAlignment: isUser
+                      ? CrossAxisAlignment.end
+                      : CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
                       child: Text(
                         "${msg.senderName} • ${_formatTimestamp(msg.timestamp)}",
                         style: TextStyle(
@@ -142,10 +178,14 @@ class _CommunityChatScreenState extends State<CommunityChatScreen> {
                       ),
                     ),
                     Container(
-                      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.of(context).size.width * 0.85,
+                      ),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: isUser ? theme.colorScheme.primary : theme.colorScheme.surfaceVariant,
+                        color: isUser
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.surfaceVariant,
                         borderRadius: BorderRadius.only(
                           topLeft: const Radius.circular(16),
                           topRight: const Radius.circular(16),
@@ -157,7 +197,9 @@ class _CommunityChatScreenState extends State<CommunityChatScreen> {
                         msg.message,
                         style: TextStyle(
                           fontSize: 14,
-                          color: isUser ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant,
+                          color: isUser
+                              ? theme.colorScheme.onPrimary
+                              : theme.colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -169,52 +211,11 @@ class _CommunityChatScreenState extends State<CommunityChatScreen> {
         ),
         const SizedBox(height: 8),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(bottom: 90),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+          ).copyWith(bottom: 90),
           child: Column(
             children: [
-              // Redesigned User Name Input
-              Container(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceVariant.withOpacity(0.5),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: theme.colorScheme.outline.withOpacity(0.2)),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.person_pin,
-                      color: theme.colorScheme.primary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: _nameController,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: "Enter your display name",
-                          hintStyle: TextStyle(
-                            color: theme.colorScheme.onSurface.withOpacity(0.4),
-                            fontWeight: FontWeight.normal,
-                          ),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.zero,
-                          filled: false,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -222,7 +223,10 @@ class _CommunityChatScreenState extends State<CommunityChatScreen> {
                       controller: _messageController,
                       decoration: InputDecoration(
                         hintText: "Type message to Rawang people...",
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
                           borderSide: BorderSide.none,
@@ -243,7 +247,11 @@ class _CommunityChatScreenState extends State<CommunityChatScreen> {
                         color: theme.colorScheme.primary,
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(Icons.send, color: theme.colorScheme.onPrimary, size: 20),
+                      child: Icon(
+                        Icons.send,
+                        color: theme.colorScheme.onPrimary,
+                        size: 20,
+                      ),
                     ),
                   ),
                 ],
@@ -255,26 +263,11 @@ class _CommunityChatScreenState extends State<CommunityChatScreen> {
     );
   }
 
-  void _sendMessage() async {
-    final name = _nameController.text.trim();
+  void _sendMessage() {
     final message = _messageController.text.trim();
+    if (message.isEmpty) return;
 
-    if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Please enter your display name first.'),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-      return;
-    }
-
-    if (message.isNotEmpty) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('chat_user_name', name);
-
-      widget.onSendMessage(name, message);
-      _messageController.clear();
-    }
+    widget.onSendMessage(widget.senderName, message);
+    _messageController.clear();
   }
 }

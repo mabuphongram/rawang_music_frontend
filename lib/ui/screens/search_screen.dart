@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/ui/components/compact_track_row.dart';
-import 'package:rawang_melodies/ui/components/dialogs.dart';
 import 'package:rawang_melodies/ui/components/track_cover.dart';
 import 'package:rawang_melodies/viewmodels/music_view_model.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  final VoidCallback? onClose;
+
+  const SearchScreen({super.key, this.onClose});
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -72,16 +73,26 @@ class _SearchScreenState extends State<SearchScreen> {
         .toList();
   }
 
+  void _closeSearch() {
+    FocusScope.of(context).unfocus();
+    final onClose = widget.onClose;
+    if (onClose != null) {
+      onClose();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
   void _selectAlbum(AlbumEntity album) {
     final viewModel = context.read<MusicViewModel>();
-    Navigator.of(context).pop();
+    _closeSearch();
     viewModel.selectTab(AppTab.albums);
     viewModel.selectAlbum(album);
   }
 
   void _selectOwner(OwnerEntity owner) {
     final viewModel = context.read<MusicViewModel>();
-    Navigator.of(context).pop();
+    _closeSearch();
     viewModel.setOwnerNameFilter(owner.name);
     viewModel.selectTab(AppTab.albums);
   }
@@ -90,8 +101,8 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final viewModel = context.watch<MusicViewModel>();
-    final genres = _genres(viewModel.playableTracks);
-    final filteredTracks = _filterTracks(viewModel.playableTracks);
+    final genres = _genres(viewModel.tracks);
+    final filteredTracks = _filterTracks(viewModel.tracks);
     final filteredOwners = _filterOwners(viewModel.owners);
     final filteredAlbums = _filterAlbums(viewModel.albums);
 
@@ -166,7 +177,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                   const SizedBox(width: 2),
                   TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: _closeSearch,
                     child: Text(
                       'Cancel',
                       style: TextStyle(
@@ -312,7 +323,6 @@ class _SearchScreenState extends State<SearchScreen> {
                                   viewModel.toggleDownload(track),
                               onToggleFavorite: () =>
                                   viewModel.toggleFavorite(track),
-                              onShare: () => showShareDialog(context, track),
                             ),
                           );
                         }, childCount: filteredTracks.length),

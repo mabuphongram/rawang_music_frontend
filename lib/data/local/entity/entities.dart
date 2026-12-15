@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 enum OwnerType { singer, organization, anonymous }
 
 enum UserRole { user, artist, admin }
@@ -114,7 +116,10 @@ class AlbumEntity {
   final int releaseYear;
   final String description;
   final bool isPremium;
+  final double price;
   final int trackCount;
+  final int order;
+  final List<String> trackOrder;
 
   AlbumEntity({
     required this.id,
@@ -125,7 +130,10 @@ class AlbumEntity {
     required this.releaseYear,
     required this.description,
     this.isPremium = false,
+    this.price = 0,
     required this.trackCount,
+    this.order = 0,
+    this.trackOrder = const [],
   });
 
   factory AlbumEntity.fromMap(Map<String, dynamic> map) {
@@ -143,7 +151,12 @@ class AlbumEntity {
           rawPremium == 1 ||
           rawPremium == '1' ||
           rawPremium == 'true',
+      price: double.tryParse((map['price'] ?? 0).toString()) ?? 0,
       trackCount: map['trackCount'],
+      order:
+          int.tryParse((map['displayOrder'] ?? map['order'] ?? 0).toString()) ??
+          0,
+      trackOrder: _parseStringList(map['trackOrder']),
     );
   }
 
@@ -157,9 +170,35 @@ class AlbumEntity {
       'releaseYear': releaseYear,
       'description': description,
       'isPremium': isPremium ? 1 : 0,
+      'price': price,
       'trackCount': trackCount,
+      'displayOrder': order,
+      'trackOrder': jsonEncode(trackOrder),
     };
   }
+}
+
+List<String> _parseStringList(dynamic value) {
+  if (value is List) {
+    return value
+        .map((item) => item.toString())
+        .where((item) => item.isNotEmpty)
+        .toList();
+  }
+  if (value is String && value.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(value);
+      if (decoded is List) {
+        return decoded
+            .map((item) => item.toString())
+            .where((item) => item.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {
+      // Ignore malformed cache values.
+    }
+  }
+  return const [];
 }
 
 class TrackEntity {
@@ -310,7 +349,11 @@ class TrackEntity {
     );
   }
 
-  DateTime? get createdDate {
+  late final DateTime? _createdDate = _parseCreatedDate();
+
+  DateTime? get createdDate => _createdDate;
+
+  DateTime? _parseCreatedDate() {
     final parsed = DateTime.tryParse(createdAt);
     if (parsed != null) return parsed;
     if (id.length >= 8) {
@@ -348,61 +391,6 @@ class TrackEntity {
   }
 }
 
-class PlaylistEntity {
-  final String id;
-  final String name;
-  final String description;
-  final int createdTimestamp;
-  final String iconName;
-
-  PlaylistEntity({
-    required this.id,
-    required this.name,
-    required this.description,
-    int? createdTimestamp,
-    this.iconName = "favorite",
-  }) : createdTimestamp =
-           createdTimestamp ?? DateTime.now().millisecondsSinceEpoch;
-
-  factory PlaylistEntity.fromMap(Map<String, dynamic> map) {
-    return PlaylistEntity(
-      id: map['id'],
-      name: map['name'],
-      description: map['description'],
-      createdTimestamp: map['createdTimestamp'],
-      iconName: map['iconName'],
-    );
-  }
-
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'name': name,
-      'description': description,
-      'createdTimestamp': createdTimestamp,
-      'iconName': iconName,
-    };
-  }
-}
-
-class PlaylistTrackCrossRef {
-  final String playlistId;
-  final String trackId;
-
-  PlaylistTrackCrossRef({required this.playlistId, required this.trackId});
-
-  factory PlaylistTrackCrossRef.fromMap(Map<String, dynamic> map) {
-    return PlaylistTrackCrossRef(
-      playlistId: map['playlistId'],
-      trackId: map['trackId'],
-    );
-  }
-
-  Map<String, dynamic> toMap() {
-    return {'playlistId': playlistId, 'trackId': trackId};
-  }
-}
-
 class HeroSlideEntity {
   final String id;
   final String eyebrow;
@@ -412,6 +400,7 @@ class HeroSlideEntity {
   final int durationSeconds;
   final int order;
   final bool isActive;
+  final String updatedAt;
 
   HeroSlideEntity({
     required this.id,
@@ -422,6 +411,7 @@ class HeroSlideEntity {
     this.durationSeconds = 6,
     this.order = 0,
     this.isActive = true,
+    this.updatedAt = '',
   });
 
   factory HeroSlideEntity.fromMap(Map<String, dynamic> map) {
@@ -444,6 +434,7 @@ class HeroSlideEntity {
       durationSeconds: asInt(map['durationSeconds'], 6).clamp(3, 60),
       order: asInt(map['order'], 0),
       isActive: map.containsKey('isActive') ? asBool(map['isActive']) : true,
+      updatedAt: (map['updatedAt'] ?? '').toString(),
     );
   }
 
@@ -457,6 +448,7 @@ class HeroSlideEntity {
       'durationSeconds': durationSeconds,
       'order': order,
       'isActive': isActive ? 1 : 0,
+      'updatedAt': updatedAt,
     };
   }
 }
@@ -482,7 +474,11 @@ class ChatMessageEntity {
       senderName: map['senderName'],
       message: map['message'],
       timestamp: map['timestamp'],
-      isUser: map['isUser'] == 1,
+      isUser:
+          map['isUser'] == true ||
+          map['isUser'] == 1 ||
+          map['isUser'] == '1' ||
+          map['isUser'] == 'true',
     );
   }
 
@@ -508,6 +504,7 @@ class UserEntity {
   final SubscriptionStatus subscriptionStatus;
   final int subscriptionExpiresAt; // epoch ms
   final int subscriptionStartedAt; // epoch ms
+  final List<String> purchasedAlbumIds;
   final int? lastPaymentAt;
   final double? lastPaymentAmount;
   final bool mustChangePassword;
@@ -526,6 +523,7 @@ class UserEntity {
     this.subscriptionStatus = SubscriptionStatus.active,
     required this.subscriptionExpiresAt,
     required this.subscriptionStartedAt,
+    this.purchasedAlbumIds = const [],
     this.lastPaymentAt,
     this.lastPaymentAmount,
     this.mustChangePassword = false,
@@ -553,12 +551,17 @@ class UserEntity {
   static const graceDays = 7;
   bool get inGracePeriod {
     if (isSubscriptionActive) return false;
-    if (DateTime.now().millisecondsSinceEpoch < subscriptionExpiresAt)
+    if (DateTime.now().millisecondsSinceEpoch < subscriptionExpiresAt) {
       return false;
+    }
     return daysOverdue <= graceDays;
   }
 
   bool get isFreeTier => subscriptionPlan == SubscriptionPlan.free;
+
+  bool hasPurchasedAlbum(String albumId) => purchasedAlbumIds.contains(albumId);
+
+  int get purchasedAlbumCount => purchasedAlbumIds.length;
 
   factory UserEntity.fromMap(Map<String, dynamic> map) {
     UserRole parseRole(String? v) {
@@ -596,6 +599,28 @@ class UserEntity {
       }
     }
 
+    List<String> parseIdList(dynamic v) {
+      if (v is List) {
+        return v
+            .map((item) {
+              if (item is Map) {
+                return (item['id'] ?? item['_id'] ?? '').toString();
+              }
+              return item.toString();
+            })
+            .where((id) => id.isNotEmpty)
+            .toList();
+      }
+      if (v is String && v.trim().isNotEmpty) {
+        return v
+            .split(',')
+            .map((id) => id.trim())
+            .where((id) => id.isNotEmpty)
+            .toList();
+      }
+      return const [];
+    }
+
     int parseTimestamp(dynamic v) {
       if (v == null) return DateTime.now().millisecondsSinceEpoch;
       if (v is int) return v;
@@ -620,6 +645,7 @@ class UserEntity {
       subscriptionStartedAt: parseTimestamp(
         map['subscriptionStartedAt'] ?? map['createdAt'],
       ),
+      purchasedAlbumIds: parseIdList(map['purchasedAlbumIds']),
       lastPaymentAt: map['lastPaymentAt'] != null
           ? parseTimestamp(map['lastPaymentAt'])
           : null,
@@ -663,6 +689,7 @@ class UserEntity {
       'subscriptionStatus': subscriptionStatus.name,
       'subscriptionExpiresAt': subscriptionExpiresAt,
       'subscriptionStartedAt': subscriptionStartedAt,
+      'purchasedAlbumIds': purchasedAlbumIds.join(','),
       'lastPaymentAt': lastPaymentAt,
       'lastPaymentAmount': lastPaymentAmount,
       'mustChangePassword': mustChangePassword ? 1 : 0,
@@ -682,6 +709,7 @@ class UserEntity {
     SubscriptionStatus? subscriptionStatus,
     int? subscriptionExpiresAt,
     int? subscriptionStartedAt,
+    List<String>? purchasedAlbumIds,
     bool? mustChangePassword,
     bool? isVerified,
   }) {
@@ -698,12 +726,60 @@ class UserEntity {
           subscriptionExpiresAt ?? this.subscriptionExpiresAt,
       subscriptionStartedAt:
           subscriptionStartedAt ?? this.subscriptionStartedAt,
+      purchasedAlbumIds: purchasedAlbumIds ?? this.purchasedAlbumIds,
       lastPaymentAt: lastPaymentAt,
       lastPaymentAmount: lastPaymentAmount,
       mustChangePassword: mustChangePassword ?? this.mustChangePassword,
       isVerified: isVerified ?? this.isVerified,
       createdTimestamp: createdTimestamp,
       updatedTimestamp: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+}
+
+class AlbumPurchaseEntity {
+  final String id;
+  final String albumId;
+  final String albumTitle;
+  final double amount;
+  final String screenshotUrl;
+  final String status;
+  final String reviewNote;
+  final DateTime? reviewedAt;
+  final DateTime createdAt;
+
+  AlbumPurchaseEntity({
+    required this.id,
+    required this.albumId,
+    required this.albumTitle,
+    required this.amount,
+    required this.screenshotUrl,
+    required this.status,
+    this.reviewNote = '',
+    this.reviewedAt,
+    required this.createdAt,
+  });
+
+  bool get isPending => status == 'pending';
+  bool get isApproved => status == 'approved';
+  bool get isRejected => status == 'rejected';
+
+  factory AlbumPurchaseEntity.fromMap(Map<String, dynamic> map) {
+    DateTime? parseDate(dynamic value) {
+      if (value == null) return null;
+      return DateTime.tryParse(value.toString())?.toLocal();
+    }
+
+    return AlbumPurchaseEntity(
+      id: (map['id'] ?? map['_id'] ?? '').toString(),
+      albumId: (map['albumId'] ?? '').toString(),
+      albumTitle: (map['albumTitle'] ?? '').toString(),
+      amount: double.tryParse((map['amount'] ?? 0).toString()) ?? 0,
+      screenshotUrl: (map['screenshotUrl'] ?? '').toString(),
+      status: (map['status'] ?? 'pending').toString(),
+      reviewNote: (map['reviewNote'] ?? '').toString(),
+      reviewedAt: parseDate(map['reviewedAt']),
+      createdAt: parseDate(map['createdAt']) ?? DateTime.now(),
     );
   }
 }

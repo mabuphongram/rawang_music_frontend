@@ -193,7 +193,7 @@ class LyricsPdf {
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
-              'Rawang Melodies • heritage preservation',
+              'Rvwang Melodies • heritage preservation',
               style: pw.TextStyle(font: _padaukReg, fontSize: 9, color: PdfColors.grey600),
             ),
             pw.Text(

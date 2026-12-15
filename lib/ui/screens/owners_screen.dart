@@ -2,7 +2,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:rawang_melodies/data/local/entity/entities.dart';
 import 'package:rawang_melodies/data/remote/api_service.dart';
-import 'package:rawang_melodies/ui/screens/owner_request_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class OwnersScreen extends StatefulWidget {
@@ -53,7 +52,10 @@ class _OwnersScreenState extends State<OwnersScreen>
               child: Row(
                 children: [
                   IconButton(
-                    icon: Icon(Icons.arrow_back, color: theme.colorScheme.onSurface),
+                    icon: Icon(
+                      Icons.arrow_back,
+                      color: theme.colorScheme.onSurface,
+                    ),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 2),
@@ -77,22 +79,6 @@ class _OwnersScreenState extends State<OwnersScreen>
                         ),
                       ),
                     ],
-                  ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const OwnerRequestScreen()),
-                    ),
-                    icon: Icon(Icons.person_add_alt,
-                        size: 16, color: theme.colorScheme.primary),
-                    label: Text(
-                      'Join as artist',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
                   ),
                 ],
               ),
@@ -128,9 +114,13 @@ class _OwnersScreenState extends State<OwnersScreen>
                   labelColor: theme.colorScheme.onPrimary,
                   unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
                   labelStyle: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 13),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
                   unselectedLabelStyle: const TextStyle(
-                      fontWeight: FontWeight.w500, fontSize: 13),
+                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                  ),
                   tabs: [
                     Tab(text: 'Singers  ${singers.length}'),
                     Tab(text: 'Organizations  ${organizations.length}'),
@@ -182,7 +172,9 @@ class _OwnerGrid extends StatelessWidget {
             Text(
               isSinger ? 'No singers yet' : 'No organizations yet',
               style: TextStyle(
-                  color: theme.colorScheme.onSurfaceVariant, fontSize: 14),
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 14,
+              ),
             ),
           ],
         ),
@@ -220,7 +212,10 @@ class _OwnerCard extends StatelessWidget {
 
   Future<void> _callPhone() async {
     if (owner.phone.isEmpty) return;
-    final uri = Uri(scheme: 'tel', path: owner.phone.replaceAll(RegExp(r'[^0-9+]'), ''));
+    final uri = Uri(
+      scheme: 'tel',
+      path: owner.phone.replaceAll(RegExp(r'[^0-9+]'), ''),
+    );
     await launchUrl(uri);
   }
 
@@ -236,7 +231,9 @@ class _OwnerCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.colorScheme.onSurface.withValues(alpha: 0.06)),
+        border: Border.all(
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.12),
@@ -256,9 +253,10 @@ class _OwnerCard extends StatelessWidget {
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: primary.withValues(alpha: 0.35),
-                  blurRadius: 16,
-                  spreadRadius: 3,
+                  color: primary.withValues(alpha: 0.12),
+                  blurRadius: 6,
+                  spreadRadius: 0,
+                  offset: const Offset(0, 1),
                 ),
               ],
             ),
@@ -278,7 +276,9 @@ class _OwnerCard extends StatelessWidget {
                             width: 20,
                             height: 20,
                             child: CircularProgressIndicator(
-                                strokeWidth: 2, color: primary),
+                              strokeWidth: 2,
+                              color: primary,
+                            ),
                           ),
                         ),
                       ),
@@ -322,7 +322,9 @@ class _OwnerCard extends StatelessWidget {
                 '  |  ',
                 style: TextStyle(
                   fontSize: 11,
-                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                  color: theme.colorScheme.onSurfaceVariant.withValues(
+                    alpha: 0.5,
+                  ),
                 ),
               ),
               Icon(Icons.music_note_rounded, size: 12, color: primary),
@@ -339,7 +341,10 @@ class _OwnerCard extends StatelessWidget {
 
           const SizedBox(height: 10),
           if (socialIcons.isNotEmpty) ...[
-            Divider(color: theme.colorScheme.onSurface.withValues(alpha: 0.08), height: 1),
+            Divider(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+              height: 1,
+            ),
             const SizedBox(height: 10),
 
             // ── Social icons (only available ones, horizontal) ─────────
@@ -362,7 +367,11 @@ class _OwnerCard extends StatelessWidget {
       icons.add(icon);
     }
 
-    Widget brandButton({required Widget child, required String tooltip, required VoidCallback onTap}) {
+    Widget brandButton({
+      required Widget child,
+      required String tooltip,
+      required VoidCallback onTap,
+    }) {
       return Tooltip(
         message: tooltip,
         child: GestureDetector(
@@ -382,7 +391,11 @@ class _OwnerCard extends StatelessWidget {
               color: const Color(0xFFFF0000),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.play_arrow_rounded, size: 15, color: Colors.white),
+            child: const Icon(
+              Icons.play_arrow_rounded,
+              size: 15,
+              color: Colors.white,
+            ),
           ),
         ),
       );
@@ -422,7 +435,10 @@ class _OwnerCard extends StatelessWidget {
               color: Colors.black,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.15)),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.15),
+              ),
             ),
             child: const Icon(Icons.tiktok, size: 12, color: Colors.white),
           ),
@@ -436,11 +452,16 @@ class _OwnerCard extends StatelessWidget {
           onTap: _callPhone,
           child: Container(
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+              color: Theme.of(
+                context,
+              ).colorScheme.primary.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(Icons.phone_outlined,
-                size: 12, color: Theme.of(context).colorScheme.primary),
+            child: Icon(
+              Icons.phone_outlined,
+              size: 12,
+              color: Theme.of(context).colorScheme.primary,
+            ),
           ),
         ),
       );
@@ -470,7 +491,10 @@ class _OwnerCard extends StatelessWidget {
         child: Text(
           initials.isEmpty ? '?' : initials,
           style: TextStyle(
-              color: theme.colorScheme.onPrimary, fontWeight: FontWeight.w800, fontSize: 22),
+            color: theme.colorScheme.onPrimary,
+            fontWeight: FontWeight.w800,
+            fontSize: 22,
+          ),
         ),
       ),
     );

@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:rawang_melodies/data/remote/api_service.dart';
 import 'package:rawang_melodies/data/remote/auth_service.dart';
@@ -26,28 +24,26 @@ class MusicViewModel extends ChangeNotifier {
   String? selectedOwnerName; // when set, filter by exact owner name
   AlbumEntity? selectedAlbum;
   AlbumEntity? homeSelectedAlbum;
-  // Legacy playlist state - retained for DB but UI discarded
-  PlaylistEntity? selectedPlaylist;
-  bool isCreatePlaylistDialogOpen = false;
-  TrackEntity? trackToAddToPlaylist;
 
   // Sync State
   bool isSyncing = false;
   DateTime? lastSyncedAt;
   String? syncError;
 
+  static const _refreshCooldown = Duration(seconds: 30);
+  Future<void>? _refreshFuture;
+
   List<AlbumEntity> albums = [];
   List<TrackEntity> tracks = [];
   List<OwnerEntity> owners = [];
   List<TrackEntity> downloadedTracks = [];
   List<TrackEntity> favoriteTracks = [];
-  List<PlaylistEntity> playlists = [];
-  List<TrackEntity> popularTracks = [];
   List<HeroSlideEntity> heroSlides = [];
   List<VideoEntity> videos = [];
 
-  // ── Online presence ────────────────────────────────────────────────
+  // â”€â”€ Online presence â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   int onlineCount = 0;
+  List<String> onlineNames = [];
   IO.Socket? _presenceSocket;
   String? _lastPresenceTrackId;
   bool? _lastPresencePlaying;
@@ -83,10 +79,54 @@ class MusicViewModel extends ChangeNotifier {
     }).toList();
   }
 
+  String? _artUriForTrack(TrackEntity track) {
+    for (final album in albums) {
+      if (track.albumIds.contains(album.id) && album.coverImage.isNotEmpty) {
+        return ApiService.resolveMediaUrl(album.coverImage);
+      }
+    }
+    return null;
+  }
+
+  List<TrackEntity> tracksForAlbum(AlbumEntity album) {
+    final albumTracks = tracks
+        .where((track) => track.albumIds.contains(album.id))
+        .toList();
+    if (album.trackOrder.isEmpty) return albumTracks;
+
+    final orderIndex = {
+      for (var i = 0; i < album.trackOrder.length; i++) album.trackOrder[i]: i,
+    };
+    final originalIndex = {
+      for (var i = 0; i < albumTracks.length; i++) albumTracks[i].id: i,
+    };
+    albumTracks.sort((a, b) {
+      final aOrder = orderIndex[a.id];
+      final bOrder = orderIndex[b.id];
+      if (aOrder != null && bOrder != null) return aOrder.compareTo(bOrder);
+      if (aOrder != null) return -1;
+      if (bOrder != null) return 1;
+      return (originalIndex[a.id] ?? 0).compareTo(originalIndex[b.id] ?? 0);
+    });
+    return albumTracks;
+  }
+
   List<TrackEntity> get currentAlbumTracks {
     if (selectedAlbum == null) return [];
-    return tracks.where((t) => t.albumIds.contains(selectedAlbum!.id)).toList();
+    return tracksForAlbum(selectedAlbum!);
   }
+
+  Set<String> _purchasedAlbumIds = {};
+
+  void updatePurchasedAlbumIds(Iterable<String> albumIds) {
+    _purchasedAlbumIds = albumIds.toSet();
+  }
+
+  bool isAlbumUnlocked(AlbumEntity album) =>
+      !album.isPremium || _purchasedAlbumIds.contains(album.id);
+
+  bool isAlbumPurchased(AlbumEntity album) =>
+      album.isPremium && _purchasedAlbumIds.contains(album.id);
 
   bool isTrackPremium(TrackEntity track) {
     for (final album in albums) {
@@ -95,23 +135,29 @@ class MusicViewModel extends ChangeNotifier {
     return false;
   }
 
+  bool isTrackLocked(TrackEntity track) {
+    for (final album in albums) {
+      if (album.isPremium &&
+          track.albumIds.contains(album.id) &&
+          !_purchasedAlbumIds.contains(album.id)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   List<TrackEntity> get playableTracks =>
-      tracks.where((track) => !isTrackPremium(track)).toList();
-
-  List<TrackEntity> get playablePopularTracks =>
-      popularTracks.where((track) => !isTrackPremium(track)).toList();
-
-  List<TrackEntity> selectedPlaylistTracks = [];
+      tracks.where((track) => !isTrackLocked(track)).toList();
 
   late Future<void> initializationDone;
 
   MusicViewModel(this.playerEngine) {
-    playerEngine.isTrackBlocked = isTrackPremium;
+    playerEngine.isTrackBlocked = isTrackLocked;
+    playerEngine.artUriProvider = _artUriForTrack;
     playerEngine.onBlockedPremiumPlay = () {
-      AppFeedback.showSnack(
-        'This song is locked because it belongs to a premium album.',
-      );
+      AppFeedback.showSnack('Buy this album to unlock all of its songs.');
     };
+    playerEngine.onNetworkPlaybackError = AppFeedback.showOfflineSnack;
     initializationDone = _loadData();
     playerEngine.addListener(() {
       final state = playerEngine.playerState;
@@ -138,7 +184,7 @@ class MusicViewModel extends ChangeNotifier {
   }
 
   void _initPresenceSocket() {
-    final socketUrl = ApiService.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+    final socketUrl = ApiService.socketBaseUrl;
     _presenceSocket = IO.io(socketUrl, <String, dynamic>{
       'transports': ['websocket'],
       'autoConnect': true,
@@ -156,6 +202,19 @@ class MusicViewModel extends ChangeNotifier {
           ? data.toInt()
           : int.tryParse(data?.toString() ?? '') ?? 0;
       onlineCount = count;
+      notifyListeners();
+    });
+
+    _presenceSocket?.on('online_names', (data) {
+      final names = <String>[];
+      if (data is List) {
+        for (final item in data) {
+          final name = item?.toString().trim() ?? '';
+          if (name.isNotEmpty && !names.contains(name)) names.add(name);
+        }
+      }
+      if (listEquals(onlineNames, names)) return;
+      onlineNames = names;
       notifyListeners();
     });
 
@@ -252,36 +311,56 @@ class MusicViewModel extends ChangeNotifier {
 
   /// Retry sync after offline/retry from splash screen
   Future<void> retryInitialization() {
-    initializationDone = _loadData();
+    initializationDone = _loadData(forceRefresh: true);
     return initializationDone;
   }
 
-  Future<void> _loadData() async {
-    // ── Step 1: show cached data instantly ──────────────────────────────
+  /// Refreshes the server-backed catalog into SQLite and updates the UI.
+  ///
+  /// Concurrent calls share one request. Background refreshes are skipped when
+  /// the last successful sync is still fresh; user-initiated refreshes pass
+  /// [force] to bypass that guard.
+  Future<void> refreshFromServer({bool force = false}) {
+    final pending = _refreshFuture;
+    if (pending != null) return pending;
+
+    final lastSync = lastSyncedAt;
+    if (!force &&
+        lastSync != null &&
+        DateTime.now().difference(lastSync) < _refreshCooldown) {
+      return Future.value();
+    }
+
+    final future = _syncAndReload();
+    _refreshFuture = future.whenComplete(() => _refreshFuture = null);
+    return _refreshFuture!;
+  }
+
+  Future<void> _loadData({bool forceRefresh = false}) async {
+    // â”€â”€ Step 1: show cached data instantly â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     albums = await db.getAllAlbums();
     tracks = await db.getAllTracks();
     owners = await db.getAllOwners();
-    heroSlides = await db.getAllHeroSlides();
+    heroSlides = (await db.getAllHeroSlides()).where((s) => s.isActive).toList()
+      ..sort((a, b) => a.order.compareTo(b.order));
     videos = await db.getAllVideos();
     downloadedTracks = await db.getDownloadedTracks();
     favoriteTracks = await db.getFavoriteTracks();
-    playlists = await db.getAllPlaylists();
-    if (selectedPlaylist != null) {
-      selectedPlaylistTracks = await db.getTracksForPlaylist(
-        selectedPlaylist!.id,
-      );
-    }
     await _reconcileDownloads();
     _pauseIfPremiumCurrent();
-    notifyListeners(); // ← UI renders immediately with cached data
+    notifyListeners(); // â† UI renders immediately with cached data
 
-    // ── Step 2: sync from API in background, write to cache, refresh UI ─
+    // â”€â”€ Step 2: sync from API in background, write to cache, refresh UI â”€
+    await refreshFromServer(force: forceRefresh);
+  }
+
+  Future<void> _syncAndReload() async {
     isSyncing = true;
     syncError = null;
     notifyListeners();
 
     try {
-      await db.syncFromApi(); // fetch → store to SQLite (owners included)
+      await db.syncFromApi(); // fetch ï¿½+' store to SQLite (owners included)
       lastSyncedAt = DateTime.now();
 
       albums = await db.getAllAlbums(); // read fresh cache
@@ -294,27 +373,20 @@ class MusicViewModel extends ChangeNotifier {
         ..sort((a, b) => a.order.compareTo(b.order));
       downloadedTracks = await db.getDownloadedTracks();
       favoriteTracks = await db.getFavoriteTracks();
-      playlists = await db.getAllPlaylists();
-      if (selectedPlaylist != null) {
-        selectedPlaylistTracks = await db.getTracksForPlaylist(
-          selectedPlaylist!.id,
-        );
-      }
-      await _loadPopularTracks();
       await _reconcileDownloads();
       _pauseIfPremiumCurrent();
     } catch (e) {
       syncError = "Failed to sync: $e";
-      print(syncError);
+      debugPrint(syncError);
     } finally {
       isSyncing = false;
-      notifyListeners(); // ← UI refreshes silently with fresh data or error state
+      notifyListeners(); // ï¿½+? UI refreshes silently with fresh data or error state
     }
   }
 
   void _pauseIfPremiumCurrent() {
     final current = playerEngine.playerState.currentTrack;
-    if (current != null && isTrackPremium(current)) {
+    if (current != null && isTrackLocked(current)) {
       playerEngine.pausePlayback();
     }
   }
@@ -358,10 +430,6 @@ class MusicViewModel extends ChangeNotifier {
 
     tracks = tracks.map(withDownloadFlag).toList();
     favoriteTracks = favoriteTracks.map(withDownloadFlag).toList();
-    popularTracks = popularTracks.map(withDownloadFlag).toList();
-    selectedPlaylistTracks = selectedPlaylistTracks
-        .map(withDownloadFlag)
-        .toList();
     downloadedTracks = (await db.getDownloadedTracks())
         .where((track) => storedIds.contains(track.id))
         .toList();
@@ -377,63 +445,9 @@ class MusicViewModel extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
-  Future<void> _loadPopularTracks() async {
-    final prefs = await SharedPreferences.getInstance();
-    final cacheKey = 'popular_tracks_cache';
-    final timeKey = 'popular_tracks_timestamp';
-
-    final cachedTimeStr = prefs.getString(timeKey);
-    final cachedData = prefs.getString(cacheKey);
-
-    bool fetchFromServer = true;
-
-    if (cachedTimeStr != null && cachedData != null) {
-      final cachedTime = DateTime.parse(cachedTimeStr);
-      final difference = DateTime.now().difference(cachedTime);
-      if (difference.inDays < 1) {
-        fetchFromServer = false;
-        try {
-          final List<dynamic> jsonList = json.decode(cachedData);
-          popularTracks = jsonList.map((j) => TrackEntity.fromMap(j)).toList();
-        } catch (e) {
-          fetchFromServer = true; // fallback
-        }
-      }
-    }
-
-    if (fetchFromServer) {
-      final tracks = await ApiService.fetchPopularTracks();
-      if (tracks.isNotEmpty) {
-        popularTracks = tracks;
-        prefs.setString(timeKey, DateTime.now().toIso8601String());
-        prefs.setString(
-          cacheKey,
-          json.encode(tracks.map((t) => t.toMap()).toList()),
-        );
-      }
-    }
-
-    // Merge local state (isDownloaded, isFavorite) to popular tracks
-    final Map<String, TrackEntity> existingTrackMap = {
-      for (var t in this.tracks) t.id: t,
-    };
-    popularTracks = popularTracks.map((pt) {
-      if (existingTrackMap.containsKey(pt.id)) {
-        final existing = existingTrackMap[pt.id]!;
-        return pt.copyWith(
-          isDownloaded: existing.isDownloaded,
-          isFavorite: existing.isFavorite,
-        );
-      }
-      return pt;
-    }).toList();
-  }
-
   void selectTab(AppTab tab) {
     currentTab = tab;
     selectedAlbum = null;
-    // keep selectedPlaylist cleared but not used in UI
-    selectedPlaylist = null;
     notifyListeners();
   }
 
@@ -464,25 +478,15 @@ class MusicViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void selectPlaylist(PlaylistEntity? playlist) async {
-    selectedPlaylist = playlist;
-    if (playlist != null) {
-      selectedPlaylistTracks = await db.getTracksForPlaylist(playlist.id);
-    } else {
-      selectedPlaylistTracks = [];
-    }
-    notifyListeners();
-  }
-
   void playTrack(TrackEntity track, {List<TrackEntity>? playlistContext}) {
-    if (isTrackPremium(track)) {
+    if (isTrackLocked(track)) {
       AppFeedback.showSnack(
         'This song is locked because it belongs to a premium album.',
       );
       return;
     }
     final queue = (playlistContext ?? [track])
-        .where((item) => !isTrackPremium(item))
+        .where((item) => !isTrackLocked(item))
         .toList();
     if (!queue.any((item) => item.id == track.id)) {
       queue.insert(0, track);
@@ -491,7 +495,7 @@ class MusicViewModel extends ChangeNotifier {
   }
 
   Future<void> toggleDownload(TrackEntity track) {
-    if (!track.isDownloaded && isTrackPremium(track)) {
+    if (!track.isDownloaded && isTrackLocked(track)) {
       AppFeedback.showSnack('Premium album tracks cannot be downloaded.');
       return Future.value();
     }
@@ -540,10 +544,35 @@ class MusicViewModel extends ChangeNotifier {
       return;
     }
 
-    AppFeedback.showSnack('Downloading "${track.title}"...');
+    final karaokeRawUrl = track.karaokeAudioUrl?.trim() ?? '';
+    String? karaokeRemoteUrl;
+    if (karaokeRawUrl.isNotEmpty) {
+      karaokeRemoteUrl = ApiService.resolveMediaUrl(karaokeRawUrl);
+      if (!karaokeRemoteUrl.startsWith('http://') &&
+          !karaokeRemoteUrl.startsWith('https://')) {
+        AppFeedback.showSnack('This track cannot be downloaded.');
+        return;
+      }
+    }
+
+    var downloadKaraoke = false;
+    if (karaokeRemoteUrl != null) {
+      final choice = await AppFeedback.showKaraokeDownloadDialog(
+        trackTitle: track.title,
+      );
+      if (choice == null) return;
+      downloadKaraoke = choice;
+    }
+
+    AppFeedback.showSnack(
+      downloadKaraoke
+          ? 'Downloading "${track.title}" and karaoke...'
+          : 'Downloading "${track.title}"...',
+    );
     final downloaded = await manager.download(
       trackId: track.id,
       remoteUrl: remoteUrl,
+      karaokeRemoteUrl: downloadKaraoke ? karaokeRemoteUrl : null,
     );
     if (!downloaded) {
       AppFeedback.showSnack('Download failed. Check your connection.');
@@ -552,56 +581,16 @@ class MusicViewModel extends ChangeNotifier {
 
     await db.updateDownloadStatus(track.id, true);
     await _refreshDownloadedState();
-    AppFeedback.showSnack('"${track.title}" is available offline.');
+    AppFeedback.showSnack(
+      downloadKaraoke
+          ? '"${track.title}" and its karaoke are available offline.'
+          : '"${track.title}" is available offline.',
+    );
   }
 
   Future<void> toggleFavorite(TrackEntity track) async {
     await db.updateFavoriteStatus(track.id, !track.isFavorite);
     await _loadData();
-  }
-
-  void setCreatePlaylistDialogOpen(bool open) {
-    isCreatePlaylistDialogOpen = open;
-    notifyListeners();
-  }
-
-  void setTrackToAddToPlaylist(TrackEntity? track) {
-    trackToAddToPlaylist = track;
-    notifyListeners();
-  }
-
-  Future<void> createPlaylist(String name, String description) async {
-    final newPlaylist = PlaylistEntity(
-      id: "pl_${DateTime.now().millisecondsSinceEpoch}",
-      name: name,
-      description: description,
-    );
-    await ApiService.createPlaylist(newPlaylist);
-    await db.insertPlaylist(newPlaylist);
-    setCreatePlaylistDialogOpen(false);
-    await _loadData();
-  }
-
-  Future<void> addTrackToPlaylist(String playlistId, String trackId) async {
-    await ApiService.addTrackToPlaylist(playlistId, trackId);
-    await db.insertPlaylistTrack(playlistId, trackId);
-    setTrackToAddToPlaylist(null);
-    if (selectedPlaylist?.id == playlistId) {
-      selectedPlaylistTracks = await db.getTracksForPlaylist(playlistId);
-    }
-    notifyListeners();
-  }
-
-  Future<void> removeTrackFromPlaylist(
-    String playlistId,
-    String trackId,
-  ) async {
-    await ApiService.removeTrackFromPlaylist(playlistId, trackId);
-    await db.deletePlaylistTrack(playlistId, trackId);
-    if (selectedPlaylist?.id == playlistId) {
-      selectedPlaylistTracks = await db.getTracksForPlaylist(playlistId);
-    }
-    notifyListeners();
   }
 
   void toggleKaraokeMode() {

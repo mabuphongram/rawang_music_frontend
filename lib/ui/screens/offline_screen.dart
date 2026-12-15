@@ -10,7 +10,7 @@ class OfflineScreen extends StatelessWidget {
   final void Function(TrackEntity, List<TrackEntity>) onPlayTrack;
   final void Function(TrackEntity) onToggleDownload;
   final void Function(TrackEntity) onToggleFavorite;
-  final void Function(TrackEntity) onShare;
+  final Future<void> Function() onRefresh;
 
   const OfflineScreen({
     super.key,
@@ -20,7 +20,7 @@ class OfflineScreen extends StatelessWidget {
     required this.onPlayTrack,
     required this.onToggleDownload,
     required this.onToggleFavorite,
-    required this.onShare,
+    required this.onRefresh,
   });
 
   @override
@@ -140,7 +140,7 @@ class OfflineScreen extends StatelessWidget {
                   onPlayTrack: onPlayTrack,
                   onToggleDownload: onToggleDownload,
                   onToggleFavorite: onToggleFavorite,
-                  onShare: onShare,
+                  onRefresh: onRefresh,
                   isFavoriteTab: true,
                 ),
                 _TrackTab(
@@ -153,7 +153,7 @@ class OfflineScreen extends StatelessWidget {
                   onPlayTrack: onPlayTrack,
                   onToggleDownload: onToggleDownload,
                   onToggleFavorite: onToggleFavorite,
-                  onShare: onShare,
+                  onRefresh: onRefresh,
                   isFavoriteTab: false,
                 ),
               ],
@@ -174,7 +174,7 @@ class _TrackTab extends StatelessWidget {
   final void Function(TrackEntity, List<TrackEntity>) onPlayTrack;
   final void Function(TrackEntity) onToggleDownload;
   final void Function(TrackEntity) onToggleFavorite;
-  final void Function(TrackEntity) onShare;
+  final Future<void> Function() onRefresh;
   final bool isFavoriteTab;
 
   const _TrackTab({
@@ -186,7 +186,7 @@ class _TrackTab extends StatelessWidget {
     required this.onPlayTrack,
     required this.onToggleDownload,
     required this.onToggleFavorite,
-    required this.onShare,
+    required this.onRefresh,
     required this.isFavoriteTab,
   });
 
@@ -194,98 +194,113 @@ class _TrackTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (tracks.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            const SizedBox(height: 40),
-            Icon(
-              emptyIcon,
-              size: 48,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              emptyTitle,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.onSurface,
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 40),
+                      Icon(
+                        emptyIcon,
+                        size: 48,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        emptyTitle,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      Text(
+                        emptySubtitle,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            Text(
-              emptySubtitle,
-              style: TextStyle(
-                fontSize: 12,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
+            );
+          },
         ),
       );
     }
-    return Column(
-      children: [
-        if (tracks.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  isFavoriteTab
-                      ? 'Favorited (${tracks.length})'
-                      : 'Downloaded (${tracks.length})',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                ElevatedButton.icon(
-                  onPressed: () => onPlayTrack(tracks.first, tracks),
-                  icon: const Icon(Icons.play_arrow, size: 16),
-                  label: Text(
-                    isFavoriteTab ? 'Play Favorites' : 'Play Offline',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: Column(
+        children: [
+          if (tracks.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    isFavoriteTab
+                        ? 'Favorited (${tracks.length})'
+                        : 'Downloaded (${tracks.length})',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                ),
-              ],
+                  ElevatedButton.icon(
+                    onPressed: () => onPlayTrack(tracks.first, tracks),
+                    icon: const Icon(Icons.play_arrow, size: 16),
+                    label: Text(
+                      isFavoriteTab ? 'Play Favorites' : 'Play Offline',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+              ).copyWith(bottom: 90),
+              itemCount: tracks.length,
+              itemBuilder: (context, index) {
+                final track = tracks[index];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8.0),
+                  child: TrackListItem(
+                    track: track,
+                    isPlayingCurrentTrack: track.id == currentPlayingTrackId,
+                    onTrackClick: () => onPlayTrack(track, tracks),
+                    onToggleDownload: () => onToggleDownload(track),
+                    onToggleFavorite: () => onToggleFavorite(track),
+                  ),
+                );
+              },
             ),
           ),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16,
-            ).copyWith(bottom: 90),
-            itemCount: tracks.length,
-            itemBuilder: (context, index) {
-              final track = tracks[index];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8.0),
-                child: TrackListItem(
-                  track: track,
-                  isPlayingCurrentTrack: track.id == currentPlayingTrackId,
-                  onTrackClick: () => onPlayTrack(track, tracks),
-                  onToggleDownload: () => onToggleDownload(track),
-                  onToggleFavorite: () => onToggleFavorite(track),
-                  onAddToPlaylist: () {}, // playlists discarded
-                  onShare: () => onShare(track),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
